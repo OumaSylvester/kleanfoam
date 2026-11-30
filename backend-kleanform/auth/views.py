@@ -1,9 +1,188 @@
-from rest_framework import generics,permissions
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+from rest_framework import generics, permissions, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .serializers import RegisterSerializer,MeSerializer
+
+from .permissions import IsAdminUser
+from .serializers import (
+    ChangePasswordSerializer,
+    CustomerAdminSerializer,
+    MeSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
+    RegisterSerializer,
+)
+
+
 class RegisterView(generics.CreateAPIView):
-    serializer_class=RegisterSerializer; permission_classes=[permissions.AllowAny]
+    """Public registration endpoint for creating customer accounts."""
+
+    serializer_class = RegisterSerializer
+    permission_classes = [permissions.AllowAny]
+
+
 class MeView(APIView):
-    permission_classes=[permissions.IsAuthenticated]
-    def get(self,request): return Response(MeSerializer(request.user).data)
+    """Retrieve or update the currently authenticated user's profile."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response(MeSerializer(request.user).data)
+
+    def patch(self, request):
+        serializer = MeSerializer(
+            request.user,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class PasswordResetRequestView(APIView):
+    """Send a password reset link and token to a matching active user email."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data['email'].strip().lower()
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user:
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = default_token_generator.make_token(user)
+            frontend_url = getattr(
+                settings,
+                'FRONTEND_URL',
+                'http://localhost:5173',
+            ).rstrip('/')
+            reset_url = (
+                f'{frontend_url}/account/reset-password?uid={uid}&token={token}'
+            )
+            message = (
+                f'Hello {user.get_full_name() or user.username},\n\n'
+                'We received a request to reset your Kleanfoam account password.\n'
+                f'Open this link to set a new password:\n{reset_url}\n\n'
+                f'Reset UID: {uid}\n'
+                f'Reset Token: {token}\n\n'
+                'If you did not request this, you can safely ignore this message.'
+            )
+            send_mail(
+                'Reset your Kleanfoam password',
+                message,
+                settings.DEFAULT_FROM_EMAIL,
+                [user.email],
+                fail_silently=True,
+            )
+
+        return Response(
+            {
+                'detail': (
+                    'If an account with that email exists, password reset '
+                    'instructions have been sent.'
+                ),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmView(APIView):
+    """Verify uid/token and set a new password."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data['user']
+        user.set_password(serializer.validated_data['new_password'])
+        user.save(update_fields=['password'])
+        return Response(
+            {'detail': 'Your password has been reset successfully.'},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ChangePasswordView(APIView):
+    """Allow authenticated users to change their current password."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(
+            data=request.data,
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        request.user.set_password(serializer.validated_data['new_password'])
+        request.user.save(update_fields=['password'])
+        return Response(
+            {'detail': 'Your password has been updated.'},
+            status=status.HTTP_200_OK,
+        )
+
+
+class CustomerViewSet(viewsets.ModelViewSet):
+    """Admin-only CRUD API for managing customer and admin accounts."""
+
+    serializer_class = CustomerAdminSerializer
+    permission_classes = [IsAdminUser]
+    search_fields = (
+        'email',
+        'username',
+        'first_name',
+        'last_name',
+        'kleanfoam_profile__phone',
+    )
+    ordering_fields = ('id', 'date_joined', 'email', 'first_name')
+    ordering = ('-date_joined',)
+
+    def get_queryset(self):
+        queryset = User.objects.select_related('kleanfoam_profile').order_by(
+            '-date_joined'
+        )
+        is_admin_param = self.request.query_params.get('is_admin')
+        if is_admin_param in ('true', 'false'):
+            want_admin = is_admin_param == 'true'
+            if want_admin:
+                queryset = queryset.filter(
+                    kleanfoam_profile__is_admin=True
+                ) | queryset.filter(is_staff=True)
+            else:
+                queryset = queryset.filter(is_staff=False).exclude(
+                    kleanfoam_profile__is_admin=True
+                )
+
+        is_active_param = self.request.query_params.get('is_active')
+        if is_active_param in ('true', 'false'):
+            queryset = queryset.filter(is_active=(is_active_param == 'true'))
+
+        return queryset.distinct()
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if instance.pk == request.user.pk:
+            return Response(
+                {'detail': 'You cannot delete your own account.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
+if settings.HAS_JWT:
+    from rest_framework_simplejwt.views import TokenObtainPairView
+
+    from .serializers import KleanfoamTokenObtainPairSerializer
+
+    class KleanfoamTokenObtainPairView(TokenObtainPairView):
+        """JWT login endpoint returning tokens and current user details."""
+
+        serializer_class = KleanfoamTokenObtainPairSerializer

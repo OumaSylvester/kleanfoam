@@ -1,3 +1,7 @@
 from django.apps import AppConfig
+
+
 class BlogConfig(AppConfig):
-    default_auto_field='django.db.models.BigAutoField'; name='blog'; label='kleanfoam_blog'
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = 'blog'
+    label = 'kleanfoam_blog'
