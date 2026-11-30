@@ -1,0 +1,14 @@
+from django.db import models
+class BusinessSettings(models.Model):
+    company_name=models.CharField(max_length=160,default='Kleanfoam Group'); descriptor=models.CharField(max_length=180,default='Cleaning · Laundry · Auto Care'); tagline=models.CharField(max_length=180,blank=True); email=models.EmailField(blank=True); phone=models.CharField(max_length=40,blank=True); whatsapp_number=models.CharField(max_length=40,blank=True); address=models.CharField(max_length=220,blank=True); business_hours=models.TextField(blank=True); facebook_url=models.URLField(blank=True); instagram_url=models.URLField(blank=True); tiktok_url=models.URLField(blank=True); updated_at=models.DateTimeField(auto_now=True)
+    def __str__(self): return self.company_name
+class ServiceArea(models.Model):
+    name=models.CharField(max_length=120); slug=models.SlugField(unique=True); description=models.TextField(blank=True); is_active=models.BooleanField(default=True)
+    class Meta: ordering=('name',)
+    def __str__(self): return self.name
+class Testimonial(models.Model):
+    customer_name=models.CharField(max_length=120); quote=models.TextField(); service_name=models.CharField(max_length=120,blank=True); is_published=models.BooleanField(default=False); created_at=models.DateTimeField(auto_now_add=True)
+    def __str__(self): return self.customer_name
+class ContactMessage(models.Model):
+    name=models.CharField(max_length=120); email=models.EmailField(); phone=models.CharField(max_length=40,blank=True); subject=models.CharField(max_length=180,blank=True); message=models.TextField(); created_at=models.DateTimeField(auto_now_add=True); is_read=models.BooleanField(default=False)
+    def __str__(self): return f'{self.name}: {self.subject}'
