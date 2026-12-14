@@ -65,6 +65,11 @@ class ServiceSerializer(serializers.ModelSerializer):
             return None
         return value
 
+    def validate_price_per_kg(self, value):
+        if value == '':
+            return None
+        return value
+
     def validate_benefits(self, value):
         if value is None or value == '':
             return []

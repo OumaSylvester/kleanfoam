@@ -83,6 +83,13 @@ class Booking(models.Model):
         null=True,
         blank=True,
     )
+    weight_kg = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    invoice_sent_at = models.DateTimeField(null=True, blank=True)
     source = models.CharField(
         max_length=20,
         choices=SOURCE_CHOICES,

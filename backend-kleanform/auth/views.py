@@ -6,18 +6,26 @@ from django.db.models import Q
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from rest_framework import generics, permissions, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import CustomerProfile
-from .permissions import ADMIN_GROUP_NAME, IsAdminUser
+from .models import (
+    CustomerProfile,
+    Notification,
+    SystemConfig,
+    get_system_defaults,
+)
+from .permissions import ADMIN_GROUP_NAME, IsAdminUser, is_admin_user
 from .serializers import (
     ChangePasswordSerializer,
     CustomerAdminSerializer,
     MeSerializer,
+    NotificationSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     RegisterSerializer,
+    SystemConfigSerializer,
 )
 
 
@@ -211,6 +219,64 @@ class CustomerViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return super().destroy(request, *args, **kwargs)
+
+
+class SystemConfigViewSet(viewsets.ModelViewSet):
+    """Admin CRUD for Paybill, Account, WhatsApp, Tel, and Review Link configs."""
+
+    queryset = SystemConfig.objects.all()
+    serializer_class = SystemConfigSerializer
+    filterset_fields = ('name', 'is_default')
+
+    def get_permissions(self):
+        if self.action == 'defaults':
+            return [permissions.AllowAny()]
+        return [IsAdminUser()]
+
+    @action(
+        detail=False,
+        methods=['get'],
+        permission_classes=[permissions.AllowAny],
+    )
+    def defaults(self, request):
+        return Response(get_system_defaults())
+
+
+class NotificationViewSet(viewsets.ModelViewSet):
+    """In-app notifications scoped to customer email/user or admin."""
+
+    serializer_class = NotificationSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+
+    def get_queryset(self):
+        user = self.request.user
+        if is_admin_user(user):
+            return Notification.objects.filter(
+                Q(for_admin=True)
+                | Q(recipient=user)
+                | (
+                    Q(recipient_email__iexact=user.email)
+                    if user.email
+                    else Q(pk__isnull=True)
+                )
+            )
+        query = Q(recipient=user)
+        if user.email:
+            query = query | Q(recipient_email__iexact=user.email)
+        return Notification.objects.filter(query, for_admin=False)
+
+    @action(detail=True, methods=['post'])
+    def mark_read(self, request, pk=None):
+        notification = self.get_object()
+        notification.is_read = True
+        notification.save(update_fields=['is_read'])
+        return Response(self.get_serializer(notification).data)
+
+    @action(detail=False, methods=['post'])
+    def mark_all_read(self, request):
+        self.get_queryset().filter(is_read=False).update(is_read=True)
+        return Response({'detail': 'All notifications marked as read.'})
 
 
 if settings.HAS_JWT:

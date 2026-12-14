@@ -8,12 +8,15 @@ const ADMIN_NAV = [
   { to: '/admin/bookings', label: 'Bookings', icon: '📅' },
   { to: '/admin/customers', label: 'Customers', icon: '👥' },
   { to: '/admin/services', label: 'Services', icon: '✨' },
+  { to: '/admin/service-areas', label: 'Service Areas', icon: '📍' },
   { to: '/admin/blogs', label: 'Blogs', icon: '📝' },
   { to: '/admin/reviews', label: 'Reviews', icon: '★' },
+  { to: '/admin/messages', label: 'Messages', icon: '✉️' },
+  { to: '/admin/settings', label: 'Settings', icon: '⚙️' },
 ]
 
 export function AdminLayout({ title, subtitle, actions, children }) {
-  const { user, logout } = useApp()
+  const { user, unreadCount, logout } = useApp()
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -51,6 +54,11 @@ export function AdminLayout({ title, subtitle, actions, children }) {
           <div className="admin-role-pill">
             <span>ADMIN PORTAL</span>
             <strong>{user?.full_name || user?.email}</strong>
+            {unreadCount > 0 && (
+              <small className="admin-unread-pill">
+                {unreadCount} unread notification{unreadCount > 1 ? 's' : ''}
+              </small>
+            )}
           </div>
 
           <nav className="admin-sidebar-nav" aria-label="Admin modules">
@@ -74,7 +82,7 @@ export function AdminLayout({ title, subtitle, actions, children }) {
               View public website ↗
             </Link>
             <Link to="/account/dashboard" className="admin-nav-secondary">
-              My account portal
+              Notifications &amp; Account
             </Link>
             <button
               type="button"

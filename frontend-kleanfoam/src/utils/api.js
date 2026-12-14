@@ -103,8 +103,15 @@ export function formatKES(amount) {
   }).format(amount)
 }
 
-export function buildWhatsAppUrl(whatsappNumber) {
+export function buildWhatsAppUrl(whatsappNumber, message = '') {
   if (!whatsappNumber) return ''
-  const digits = String(whatsappNumber).replace(/\D/g, '')
-  return digits ? `https://wa.me/${digits}` : ''
+  let digits = String(whatsappNumber).replace(/\D/g, '')
+  if (digits.startsWith('0') && digits.length === 10) {
+    digits = `254${digits.slice(1)}`
+  }
+  if (!digits) return ''
+  if (message) {
+    return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`
+  }
+  return `https://wa.me/${digits}`
 }

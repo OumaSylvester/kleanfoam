@@ -1,10 +1,14 @@
+from django.conf import settings
+from django.core.mail import send_mail
 from django.http import HttpResponse
+from django.utils import timezone
 from django.utils.html import escape
-from rest_framework import generics, permissions, viewsets
+from rest_framework import generics, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from auth.models import create_notification
 from auth.permissions import IsAdminUser, is_admin_user
 from blog.models import BlogPost
 from services.models import Service
@@ -106,30 +110,36 @@ class ReviewViewSet(viewsets.ModelViewSet):
         return queryset.filter(show_to_customers=True)
 
     def get_permissions(self):
-        if self.action in ('list', 'retrieve'):
+        if self.action in ('list', 'retrieve', 'create'):
             return [permissions.AllowAny()]
-        if self.action == 'create':
-            return [permissions.IsAuthenticated()]
         return [IsAdminUser()]
 
     def perform_create(self, serializer):
         user = self.request.user
+        is_auth = bool(user and user.is_authenticated)
         is_admin = is_admin_user(user)
         show_to_customers = (
             bool(serializer.validated_data.get('show_to_customers', False))
             if is_admin
             else False
         )
-        customer_name = (
-            serializer.validated_data.get('customer_name')
-            or user.get_full_name()
-            or user.username
+        customer_name = serializer.validated_data.get('customer_name') or (
+            user.get_full_name() or user.username if is_auth else 'Guest Client'
         )
-        serializer.save(
-            customer=user if not is_admin else None,
+        review = serializer.save(
+            customer=user if is_auth and not is_admin else None,
             customer_name=customer_name,
             show_to_customers=show_to_customers,
         )
+        if not is_admin:
+            create_notification(
+                title=f'New {review.rating}/5 review submitted',
+                message=f'{review.customer_name}: "{review.comment[:120]}"',
+                notification_type='review',
+                for_admin=True,
+                action_url='/admin/reviews',
+                action_label='Moderate Reviews',
+            )
 
     @action(
         detail=True,
@@ -152,13 +162,79 @@ class ContactMessageView(generics.CreateAPIView):
     serializer_class = ContactMessageSerializer
     permission_classes = [permissions.AllowAny]
 
+    def perform_create(self, serializer):
+        msg = serializer.save()
+        create_notification(
+            title=f'New contact message from {msg.name}',
+            message=f'Subject: {msg.subject or "Inquiry"} — {msg.message[:140]}',
+            notification_type='message',
+            for_admin=True,
+            action_url='/admin/messages',
+            action_label='Read Message',
+        )
+
 
 class ContactMessageAdminViewSet(viewsets.ModelViewSet):
-    """Admin endpoint to review and manage contact inquiries."""
+    """Admin endpoint to review, mark read, and reply to contact inquiries."""
 
     queryset = ContactMessage.objects.order_by('-created_at')
     serializer_class = ContactMessageSerializer
     permission_classes = [IsAdminUser]
+    search_fields = ('name', 'email', 'subject', 'message')
+    filterset_fields = ('is_read',)
+
+    @action(
+        detail=True,
+        methods=['post'],
+        permission_classes=[IsAdminUser],
+    )
+    def reply(self, request, pk=None):
+        contact_msg = self.get_object()
+        reply_text = (request.data.get('reply') or '').strip()
+        if not reply_text:
+            return Response(
+                {'detail': 'Reply message cannot be empty.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        contact_msg.admin_reply = reply_text
+        contact_msg.replied_at = timezone.now()
+        contact_msg.replied_by = request.user
+        contact_msg.is_read = True
+        contact_msg.save(
+            update_fields=[
+                'admin_reply',
+                'replied_at',
+                'replied_by',
+                'is_read',
+            ]
+        )
+
+        try:
+            send_mail(
+                f'Re: {contact_msg.subject or "Your inquiry to Kleanfoam Group"}',
+                (
+                    f'Hello {contact_msg.name},\n\n'
+                    f'{reply_text}\n\n'
+                    'Best regards,\nKleanfoam Group'
+                ),
+                settings.DEFAULT_FROM_EMAIL,
+                [contact_msg.email],
+                fail_silently=True,
+            )
+        except Exception:
+            pass
+
+        create_notification(
+            title=f'Reply from Kleanfoam: {contact_msg.subject or "Your message"}',
+            message=reply_text,
+            notification_type='message',
+            email=contact_msg.email,
+            action_url='/account/dashboard',
+            action_label='View Account',
+        )
+
+        return Response(self.get_serializer(contact_msg).data)
 
 
 def sitemap_view(request):
@@ -173,6 +249,7 @@ def sitemap_view(request):
         '/blog',
         '/book',
         '/request-quote',
+        '/review',
     ]
     urls += [
         f'/services/{slug}'

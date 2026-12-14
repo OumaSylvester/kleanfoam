@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { useApp } from '../../context/useApp'
-import { apiRequest, formatKES } from '../../utils/api'
+import { apiRequest, buildWhatsAppUrl, formatKES } from '../../utils/api'
 import { URLS } from '../../utils/urls'
 import { Button } from '../common/Button'
 import { SeoHead } from '../common/SeoHead'
@@ -11,7 +11,7 @@ import { PaymentModal } from './PaymentModal'
 const TODAY = new Date().toISOString().slice(0, 10)
 
 export function BookingForm({ quote = false }) {
-  const { services, user, whatsapp, flash } = useApp()
+  const { services, user, whatsappNumber, whatsapp, flash } = useApp()
   const [searchParams] = useSearchParams()
   const formId = useId()
   const initialService = searchParams.get('service') || ''
@@ -105,12 +105,28 @@ export function BookingForm({ quote = false }) {
               ? 'For spaces, offices, or bespoke vehicle packages that need inspection before pricing, share your details and our team will prepare a tailored quote.'
               : 'Tell us what you need and when. Our team reviews your request, confirms scheduling, and keeps you updated from Not Started to Completed.'}
           </p>
+          <div className="whatsapp-book-box">
+            <a
+              className="button whatsapp-cta-btn"
+              href={buildWhatsAppUrl(
+                whatsappNumber,
+                selectedService
+                  ? `Hello Kleanfoam Group, I would like to book ${selectedService.name}.`
+                  : 'Hello Kleanfoam Group, I would like to book a service.'
+              )}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Book via WhatsApp ↗
+            </a>
+            <small>Prefer chatting? Message us on {whatsappNumber}</small>
+          </div>
           <div className="form-aside">
             <b>Good to know</b>
             <p>
               {quote
                 ? 'You can review, accept, or decline your prepared quotation directly from your customer account.'
-                : 'For priced services, you can pay right after submitting using M-Pesa (recommended) or Card via Paystack, or pay later from your dashboard.'}
+                : 'For priced services, you can pay right after submitting using M-Pesa Express, Paybill, or Card, or pay later from your dashboard.'}
             </p>
           </div>
         </div>

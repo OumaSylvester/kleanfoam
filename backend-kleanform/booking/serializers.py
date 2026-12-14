@@ -3,6 +3,7 @@ from django.contrib.auth.models import User
 from django.core.mail import send_mail
 from rest_framework import serializers
 
+from auth.models import create_notification
 from services.models import Service
 from .models import (
     Booking,
@@ -13,7 +14,7 @@ from .models import (
 
 
 class PaymentTransactionSerializer(serializers.ModelSerializer):
-    """Serializer for M-Pesa and Paystack payment transactions."""
+    """Serializer for M-Pesa and card payment transactions."""
 
     provider_label = serializers.CharField(
         source='get_provider_display',
@@ -92,6 +93,16 @@ class BookingSerializer(serializers.ModelSerializer):
         source='service.name',
         read_only=True,
     )
+    service_supports_weight = serializers.BooleanField(
+        source='service.supports_weight',
+        read_only=True,
+    )
+    service_price_per_kg = serializers.DecimalField(
+        source='service.price_per_kg',
+        max_digits=10,
+        decimal_places=2,
+        read_only=True,
+    )
     status_label = serializers.CharField(
         source='get_status_display',
         read_only=True,
@@ -118,6 +129,8 @@ class BookingSerializer(serializers.ModelSerializer):
             'service',
             'service_slug',
             'service_name',
+            'service_supports_weight',
+            'service_price_per_kg',
             'property_type',
             'location',
             'preferred_date',
@@ -128,6 +141,8 @@ class BookingSerializer(serializers.ModelSerializer):
             'payment_status',
             'payment_status_label',
             'amount',
+            'weight_kg',
+            'invoice_sent_at',
             'source',
             'source_label',
             'history',
@@ -142,6 +157,8 @@ class BookingSerializer(serializers.ModelSerializer):
             'status',
             'payment_status',
             'amount',
+            'weight_kg',
+            'invoice_sent_at',
             'source',
             'created_at',
             'updated_at',
@@ -165,6 +182,18 @@ class BookingSerializer(serializers.ModelSerializer):
             note='Booking received',
         )
 
+        create_notification(
+            title=f'New booking: {booking.invoice_number}',
+            message=(
+                f'{booking.customer_name} booked {booking.service.name} '
+                f'at {booking.location}.'
+            ),
+            notification_type='booking',
+            for_admin=True,
+            action_url='/admin/bookings',
+            action_label='View Bookings',
+        )
+
         recipients = [booking.email]
         admin_email = getattr(settings, 'ADMIN_EMAIL', '')
         if admin_email:
@@ -175,7 +204,7 @@ class BookingSerializer(serializers.ModelSerializer):
                 (
                     f'Thank you {booking.customer_name}. Your booking request '
                     f'for {booking.service.name} has been received and is '
-                    'pending review. This is not an appointment confirmation.'
+                    'pending review.'
                 ),
                 settings.DEFAULT_FROM_EMAIL,
                 recipients,
@@ -201,6 +230,16 @@ class AdminBookingSerializer(serializers.ModelSerializer):
     )
     service_name = serializers.CharField(
         source='service.name',
+        read_only=True,
+    )
+    service_supports_weight = serializers.BooleanField(
+        source='service.supports_weight',
+        read_only=True,
+    )
+    service_price_per_kg = serializers.DecimalField(
+        source='service.price_per_kg',
+        max_digits=10,
+        decimal_places=2,
         read_only=True,
     )
     status_label = serializers.CharField(
@@ -230,6 +269,8 @@ class AdminBookingSerializer(serializers.ModelSerializer):
             'service',
             'service_slug',
             'service_name',
+            'service_supports_weight',
+            'service_price_per_kg',
             'property_type',
             'location',
             'preferred_date',
@@ -240,6 +281,8 @@ class AdminBookingSerializer(serializers.ModelSerializer):
             'payment_status',
             'payment_status_label',
             'amount',
+            'weight_kg',
+            'invoice_sent_at',
             'source',
             'source_label',
             'staff_notes',
@@ -247,9 +290,21 @@ class AdminBookingSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         )
-        read_only_fields = ('id', 'reference', 'invoice_number', 'created_at', 'updated_at')
+        read_only_fields = (
+            'id',
+            'reference',
+            'invoice_number',
+            'invoice_sent_at',
+            'created_at',
+            'updated_at',
+        )
 
     def validate_amount(self, value):
+        if value == '':
+            return None
+        return value
+
+    def validate_weight_kg(self, value):
         if value == '':
             return None
         return value
@@ -275,7 +330,14 @@ class AdminBookingSerializer(serializers.ModelSerializer):
             validated_data['created_by'] = request.user
 
         service = validated_data['service']
+        weight_kg = validated_data.get('weight_kg')
         if (
+            validated_data.get('amount') is None
+            and weight_kg is not None
+            and service.price_per_kg is not None
+        ):
+            validated_data['amount'] = weight_kg * service.price_per_kg
+        elif (
             validated_data.get('amount') is None
             and service.price_mode == 'starting'
             and service.starting_price is not None
@@ -352,6 +414,15 @@ class QuoteRequestSerializer(serializers.ModelSerializer):
 
         obj = QuoteRequest.objects.create(**validated_data)
         obj.services.set(services)
+
+        create_notification(
+            title=f'New quote request from {obj.name}',
+            message=f'{obj.name} requested a quote at {obj.location}.',
+            notification_type='booking',
+            for_admin=True,
+            action_url='/admin/bookings',
+            action_label='Review Quotes',
+        )
 
         recipients = [obj.email]
         admin_email = getattr(settings, 'ADMIN_EMAIL', '')

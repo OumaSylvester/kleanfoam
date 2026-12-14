@@ -10,7 +10,7 @@ export function PaymentModal({
   onClose,
   onPaid,
 }) {
-  const { flash } = useApp()
+  const { defaults, flash } = useApp()
   const dialogRef = useRef(null)
   const titleId = useId()
   const formId = useId()
@@ -109,7 +109,7 @@ export function PaymentModal({
     }
   }
 
-  const handlePaystackPay = async () => {
+  const handleCardPay = async () => {
     setBusy(true)
     try {
       const payload = {
@@ -130,10 +130,10 @@ export function PaymentModal({
       }
 
       setTxResult({
-        type: 'paystack',
+        type: 'card',
         ...data,
       })
-      flash('Paystack checkout initialized in sandbox mode.')
+      flash('Card checkout initialized in sandbox mode.')
     } catch (err) {
       flash(err.message, true)
     } finally {
@@ -141,7 +141,7 @@ export function PaymentModal({
     }
   }
 
-  const handleVerifyPaystack = async () => {
+  const handleVerifyCard = async () => {
     const ref = txResult?.reference || txResult?.transaction?.reference
     if (!ref) return
     setBusy(true)
@@ -149,7 +149,7 @@ export function PaymentModal({
       const updated = await apiRequest(URLS.paystackVerify(ref))
       setTxResult((prev) => ({ ...prev, transaction: updated }))
       if (updated.status === 'success') {
-        flash('Paystack card payment confirmed!')
+        flash('Card payment confirmed!')
         onPaid?.(updated)
       }
     } catch (err) {
@@ -197,7 +197,11 @@ export function PaymentModal({
           </div>
         </div>
 
-        <div className="payment-method-tabs" role="tablist" aria-label="Payment method">
+        <div
+          className="payment-method-tabs"
+          role="tablist"
+          aria-label="Payment method"
+        >
           <button
             type="button"
             role="tab"
@@ -210,24 +214,22 @@ export function PaymentModal({
           >
             <span className="method-badge">Recommended</span>
             <strong>M-Pesa Express (STK Push)</strong>
-            <small>Instant mobile prompt to your Safaricom line</small>
+            <small>Instant prompt to your phone</small>
           </button>
 
           <button
             type="button"
             role="tab"
-            aria-selected={provider === 'paystack'}
-            className={
-              provider === 'paystack' ? 'method-tab active' : 'method-tab'
-            }
+            aria-selected={provider === 'card'}
+            className={provider === 'card' ? 'method-tab active' : 'method-tab'}
             onClick={() => {
-              setProvider('paystack')
+              setProvider('card')
               setTxResult(null)
             }}
           >
             <span className="method-badge secondary">Card</span>
-            <strong>Card Payment (Paystack)</strong>
-            <small>Visa, Mastercard &amp; Verve secured by Paystack</small>
+            <strong>Card Payment</strong>
+            <small>Pay securely with Visa or Mastercard</small>
           </button>
         </div>
 
@@ -264,6 +266,15 @@ export function PaymentModal({
                 <span>↗</span>
               </button>
             </form>
+
+            <div className="paybill-manual-box">
+              <b>Prefer paying manually via M-Pesa?</b>
+              <p>
+                Paybill: <strong>{defaults.paybill}</strong> · Account:{' '}
+                <strong>{defaults.acc}</strong> · Amount:{' '}
+                <strong>{formatKES(target.amount)}</strong>
+              </p>
+            </div>
 
             {txResult?.type === 'mpesa' && (
               <div className="payment-status-box" role="status">
@@ -311,7 +322,7 @@ export function PaymentModal({
         ) : (
           <div className="payment-panel">
             <p className="muted">
-              You will be directed to Paystack’s encrypted card checkout to pay{' '}
+              You will be directed to our encrypted card checkout to pay{' '}
               <strong>{formatKES(target.amount)}</strong> using Visa or
               Mastercard.
             </p>
@@ -319,15 +330,15 @@ export function PaymentModal({
               type="button"
               className="button submit-button"
               disabled={busy}
-              onClick={handlePaystackPay}
+              onClick={handleCardPay}
             >
               {busy
-                ? 'Connecting to Paystack…'
-                : `Pay ${formatKES(target.amount)} with Card (Paystack)`}{' '}
+                ? 'Connecting to card checkout…'
+                : `Pay ${formatKES(target.amount)} with Card`}{' '}
               <span>↗</span>
             </button>
 
-            {txResult?.type === 'paystack' && (
+            {txResult?.type === 'card' && (
               <div className="payment-status-box" role="status">
                 <p>
                   <strong>Status:</strong>{' '}
@@ -343,9 +354,9 @@ export function PaymentModal({
                       type="button"
                       className="button"
                       disabled={busy}
-                      onClick={handleVerifyPaystack}
+                      onClick={handleVerifyCard}
                     >
-                      Complete Paystack Sandbox Payment
+                      Complete Card Sandbox Payment
                     </button>
                   )}
               </div>

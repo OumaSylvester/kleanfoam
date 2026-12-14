@@ -53,16 +53,18 @@ const EMPTY_BOOKING_FORM = {
   source: 'phone',
   status: 'scheduled',
   payment_status: 'unpaid',
+  weight_kg: '',
   amount: '',
   details: '',
   staff_notes: '',
 }
 
 export function AdminBookings() {
-  const { services, flash } = useApp()
+  const { services, defaults, flash } = useApp()
   const formId = useId()
   const createDialogRef = useRef(null)
   const invoiceDialogRef = useRef(null)
+  const sendInvoiceDialogRef = useRef(null)
 
   const [tab, setTab] = useState('bookings')
   const [bookings, setBookings] = useState([])
@@ -77,6 +79,15 @@ export function AdminBookings() {
   const [busyCreate, setBusyCreate] = useState(false)
 
   const [invoiceBooking, setInvoiceBooking] = useState(null)
+  const [sendInvoiceTarget, setSendInvoiceTarget] = useState(null)
+  const [sendInvoiceForm, setSendInvoiceForm] = useState({
+    weight_kg: '',
+    amount: '',
+  })
+  const [sentInvoiceLinks, setSentInvoiceLinks] = useState(null)
+  const [reviewWhatsappBanner, setReviewWhatsappBanner] = useState('')
+  const [promptingId, setPromptingId] = useState(null)
+
   const [editingQuote, setEditingQuote] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [payTarget, setPayTarget] = useState(null)
@@ -131,6 +142,13 @@ export function AdminBookings() {
     else if (!invoiceBooking && dialog.open) dialog.close()
   }, [invoiceBooking])
 
+  useEffect(() => {
+    const dialog = sendInvoiceDialogRef.current
+    if (!dialog) return
+    if (sendInvoiceTarget && !dialog.open) dialog.showModal()
+    else if (!sendInvoiceTarget && dialog.open) dialog.close()
+  }, [sendInvoiceTarget])
+
   const handleCustomerPick = (customerId) => {
     const picked = customers.find((c) => String(c.id) === String(customerId))
     setBookingForm((prev) => ({
@@ -163,6 +181,7 @@ export function AdminBookings() {
         ...bookingForm,
         customer: bookingForm.customer || null,
         preferred_date: bookingForm.preferred_date || null,
+        weight_kg: bookingForm.weight_kg === '' ? null : bookingForm.weight_kg,
         amount: bookingForm.amount === '' ? null : bookingForm.amount,
       }
       const created = await apiRequest(URLS.bookings, {
@@ -194,9 +213,90 @@ export function AdminBookings() {
         prev.map((item) => (item.id === bookingId ? updated : item))
       )
       if (invoiceBooking?.id === bookingId) setInvoiceBooking(updated)
-      flash(successMsg || 'Booking updated.')
+      if (updated.review_whatsapp_url) {
+        setReviewWhatsappBanner(updated.review_whatsapp_url)
+        flash(
+          'Booking marked completed! Review link sent to client via email and notification.'
+        )
+      } else {
+        flash(successMsg || 'Booking updated.')
+      }
     } catch (err) {
       flash(err.message, true)
+    }
+  }
+
+  const openSendInvoiceModal = (booking) => {
+    setSendInvoiceTarget(booking)
+    setSentInvoiceLinks(null)
+    setSendInvoiceForm({
+      weight_kg: booking.weight_kg || '',
+      amount: booking.amount || '',
+    })
+  }
+
+  const handleWeightChange = (weightVal) => {
+    const rate = Number(sendInvoiceTarget?.service_price_per_kg || 0)
+    const numericWeight = Number(weightVal)
+    setSendInvoiceForm((prev) => ({
+      weight_kg: weightVal,
+      amount:
+        rate > 0 && !Number.isNaN(numericWeight) && numericWeight > 0
+          ? String((numericWeight * rate).toFixed(2))
+          : prev.amount,
+    }))
+  }
+
+  const handleSendInvoice = async (event) => {
+    event.preventDefault()
+    if (!sendInvoiceTarget) return
+    setBusy(true)
+    try {
+      const updated = await apiRequest(
+        URLS.bookingSendInvoice(sendInvoiceTarget.id),
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            weight_kg:
+              sendInvoiceForm.weight_kg === ''
+                ? null
+                : sendInvoiceForm.weight_kg,
+            amount: sendInvoiceForm.amount,
+          }),
+        }
+      )
+      setBookings((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      )
+      setSentInvoiceLinks({
+        whatsappUrl: updated.whatsapp_url,
+        payUrl: updated.pay_url,
+        invoiceNumber: updated.invoice_number,
+      })
+      flash(
+        `Invoice ${updated.invoice_number} sent to ${updated.email} via email & notification!`
+      )
+    } catch (err) {
+      flash(err.message, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handlePromptClient = async (booking) => {
+    setPromptingId(booking.id)
+    try {
+      const res = await apiRequest(URLS.bookingPromptPayment(booking.id), {
+        method: 'POST',
+      })
+      flash(
+        res.customer_message ||
+          `M-Pesa STK Push sent to ${booking.phone} (Paybill ${res.paybill}, Acc ${res.account}).`
+      )
+    } catch (err) {
+      flash(err.message, true)
+    } finally {
+      setPromptingId(null)
     }
   }
 
@@ -275,7 +375,7 @@ export function AdminBookings() {
   return (
     <AdminLayout
       title="Bookings & Quotations"
-      subtitle="Create phone/walk-in bookings for records and invoices, update job progress, and prepare customer quotes."
+      subtitle={`Create phone/walk-in bookings, measure laundry weight, send invoices, and prompt M-Pesa (Paybill ${defaults.paybill}, Acc ${defaults.acc}).`}
       actions={
         <button
           type="button"
@@ -289,6 +389,32 @@ export function AdminBookings() {
         </button>
       }
     >
+      {reviewWhatsappBanner && (
+        <div className="dispatch-banner" role="status">
+          <span>
+            Booking completed! Email &amp; notification review invite sent. You
+            can also send the review link via WhatsApp:
+          </span>
+          <div className="dispatch-banner-actions">
+            <a
+              className="button button-sm"
+              href={reviewWhatsappBanner}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Send Review Link on WhatsApp ↗
+            </a>
+            <button
+              type="button"
+              className="action-btn"
+              onClick={() => setReviewWhatsappBanner('')}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="kpi-grid">
         <div className="kpi-card">
           <span>Total Bookings</span>
@@ -374,8 +500,7 @@ export function AdminBookings() {
                 <thead>
                   <tr>
                     <th>Invoice / Client</th>
-                    <th>Service &amp; Schedule</th>
-                    <th>Source</th>
+                    <th>Service &amp; Weight</th>
                     <th>Amount &amp; Payment</th>
                     <th>Job Status</th>
                     <th>Actions</th>
@@ -391,7 +516,9 @@ export function AdminBookings() {
                         <small className="table-sub">
                           {booking.customer_name} · {booking.phone}
                         </small>
-                        <small className="table-sub">{booking.email}</small>
+                        <small className="table-sub">
+                          {booking.email} · {booking.source_label || booking.source}
+                        </small>
                       </th>
                       <td data-label="Service">
                         <strong>{booking.service_name}</strong>
@@ -399,18 +526,18 @@ export function AdminBookings() {
                           {booking.location} ·{' '}
                           {booking.preferred_date || 'Date TBD'}
                         </small>
-                      </td>
-                      <td data-label="Source">
-                        <span className="pill-neutral">
-                          {booking.source_label || booking.source}
-                        </span>
+                        {booking.weight_kg && (
+                          <small className="table-sub">
+                            Measured weight: <b>{booking.weight_kg} kg</b>
+                          </small>
+                        )}
                       </td>
                       <td data-label="Payment">
                         <div className="table-stack">
                           <strong>
                             {booking.amount
                               ? formatKES(booking.amount)
-                              : 'Needs quote'}
+                              : 'Needs weight / quote'}
                           </strong>
                           <select
                             aria-label={`Payment status for ${booking.customer_name}`}
@@ -459,31 +586,31 @@ export function AdminBookings() {
                           <button
                             type="button"
                             className="action-btn"
-                            onClick={() => setInvoiceBooking(booking)}
+                            onClick={() => openSendInvoiceModal(booking)}
                           >
-                            Invoice / Record
+                            Weight &amp; Invoice
                           </button>
                           {booking.amount &&
                             Number(booking.amount) > 0 &&
                             booking.payment_status !== 'paid' && (
                               <button
                                 type="button"
-                                className="action-btn"
-                                onClick={() =>
-                                  setPayTarget({
-                                    title: `Collect payment — ${booking.customer_name}`,
-                                    bookingId: booking.id,
-                                    bookingReference: booking.reference,
-                                    invoiceNumber: booking.invoice_number,
-                                    serviceName: booking.service_name,
-                                    amount: booking.amount,
-                                    phone: booking.phone,
-                                  })
-                                }
+                                className="action-btn primary-chip"
+                                disabled={promptingId === booking.id}
+                                onClick={() => handlePromptClient(booking)}
                               >
-                                Collect Pay
+                                {promptingId === booking.id
+                                  ? 'Prompting…'
+                                  : 'Prompt Client'}
                               </button>
                             )}
+                          <button
+                            type="button"
+                            className="action-btn"
+                            onClick={() => setInvoiceBooking(booking)}
+                          >
+                            Print Record
+                          </button>
                           <button
                             type="button"
                             className="action-btn danger"
@@ -699,6 +826,129 @@ export function AdminBookings() {
         </div>
       )}
 
+      {/* Modal: Measure Weight & Send Invoice */}
+      <dialog
+        ref={sendInvoiceDialogRef}
+        className="modal-dialog-wide"
+        aria-labelledby={`${formId}-sinv-title`}
+        onCancel={(e) => {
+          e.preventDefault()
+          if (!busy) setSendInvoiceTarget(null)
+        }}
+      >
+        {sendInvoiceTarget && (
+          <div className="modal-dialog-body">
+            <div className="payment-dialog-head">
+              <div>
+                <span className="section-kicker">WEIGHT &amp; INVOICE DISPATCH</span>
+                <h1 id={`${formId}-sinv-title`}>
+                  {sendInvoiceTarget.invoice_number} — {sendInvoiceTarget.customer_name}
+                </h1>
+              </div>
+              <button
+                type="button"
+                className="icon-close-btn"
+                aria-label="Close"
+                onClick={() => setSendInvoiceTarget(null)}
+              >
+                ×
+              </button>
+            </div>
+
+            <form className="admin-form" onSubmit={handleSendInvoice}>
+              <p className="muted">
+                Service: <strong>{sendInvoiceTarget.service_name}</strong>
+                {sendInvoiceTarget.service_price_per_kg &&
+                  ` · Rate: ${formatKES(sendInvoiceTarget.service_price_per_kg)}/kg`}
+              </p>
+
+              <div className="form-row">
+                <div className="field">
+                  <label htmlFor={`${formId}-meas-weight`}>
+                    Measured weight (kg)
+                  </label>
+                  <input
+                    id={`${formId}-meas-weight`}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="e.g. 5.5"
+                    value={sendInvoiceForm.weight_kg}
+                    onChange={(e) => handleWeightChange(e.target.value)}
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor={`${formId}-meas-amount`}>
+                    Invoice total (KES)
+                  </label>
+                  <input
+                    id={`${formId}-meas-amount`}
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    required
+                    value={sendInvoiceForm.amount}
+                    onChange={(e) =>
+                      setSendInvoiceForm((prev) => ({
+                        ...prev,
+                        amount: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="form-actions-inline">
+                <button type="submit" className="button" disabled={busy}>
+                  {busy
+                    ? 'Sending invoice…'
+                    : 'Save & Send Invoice (Email + Notification)'}{' '}
+                  <span>↗</span>
+                </button>
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={() => setSendInvoiceTarget(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </form>
+
+            {sentInvoiceLinks && (
+              <div className="payment-status-box" role="status">
+                <p>
+                  <strong>Invoice {sentInvoiceLinks.invoiceNumber} sent!</strong>{' '}
+                  Email and customer notification with a Click-to-Pay button
+                  were delivered.
+                </p>
+                <div className="payment-status-actions">
+                  {sentInvoiceLinks.whatsappUrl && (
+                    <a
+                      className="button"
+                      href={sentInvoiceLinks.whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Send Invoice on WhatsApp ↗
+                    </a>
+                  )}
+                  <a
+                    className="button button-outline"
+                    href={sentInvoiceLinks.payUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Preview Click-to-Pay Page ↗
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </dialog>
+
       {/* Modal: Create Booking on Behalf of Customer */}
       <dialog
         ref={createDialogRef}
@@ -824,6 +1074,25 @@ export function AdminBookings() {
                     setBookingForm((prev) => ({
                       ...prev,
                       location: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label htmlFor={`${formId}-cweight`}>
+                  Weight in kg (optional)
+                </label>
+                <input
+                  id={`${formId}-cweight`}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="e.g. 4.5"
+                  value={bookingForm.weight_kg}
+                  onChange={(e) =>
+                    setBookingForm((prev) => ({
+                      ...prev,
+                      weight_kg: e.target.value,
                     }))
                   }
                 />
@@ -1024,6 +1293,9 @@ export function AdminBookings() {
                 <p>
                   <strong>{invoiceBooking.service_name}</strong>
                 </p>
+                {invoiceBooking.weight_kg && (
+                  <p>Measured weight: {invoiceBooking.weight_kg} kg</p>
+                )}
                 <p>
                   Status:{' '}
                   <b>{invoiceBooking.status_label || invoiceBooking.status}</b>
@@ -1036,7 +1308,8 @@ export function AdminBookings() {
                   </b>
                 </p>
                 <p>
-                  Source: {invoiceBooking.source_label || invoiceBooking.source}
+                  M-Pesa Paybill: <b>{defaults.paybill}</b> · Acc:{' '}
+                  <b>{defaults.acc}</b>
                 </p>
               </div>
             </div>

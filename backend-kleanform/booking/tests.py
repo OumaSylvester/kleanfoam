@@ -3,10 +3,11 @@ import hmac
 import json
 
 from django.contrib.auth.models import User
+from django.core import mail
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from auth.models import CustomerProfile
+from auth.models import CustomerProfile, Notification
 from auth.permissions import sync_user_role
 from services.models import Service, ServiceCategory
 from .models import Booking, PaymentTransaction, QuoteRequest
@@ -282,3 +283,72 @@ class BookingApiTests(TestCase):
         tx.refresh_from_db()
         self.assertEqual(booking.payment_status, 'paid')
         self.assertEqual(tx.status, 'success')
+
+    @override_settings(DEBUG=True)
+    def test_send_invoice_weight_prompt_and_completed_review_trigger(self):
+        laundry_cat = ServiceCategory.objects.create(
+            name='Laundry Services',
+            slug='laundry-services',
+        )
+        laundry_svc = Service.objects.create(
+            category=laundry_cat,
+            name='Wash and Fold',
+            slug='wash-and-fold',
+            summary='Per kg laundry',
+            supports_weight=True,
+            price_per_kg='250.00',
+        )
+        admin_user = User.objects.create_user(
+            username='ops@example.com',
+            email='ops@example.com',
+            password='AdminPassword!23',
+        )
+        sync_user_role(admin_user, CustomerProfile.ROLE_ADMIN)
+        booking = Booking.objects.create(
+            customer_name='Weighted Client',
+            email='weighted@example.com',
+            phone='0739870214',
+            service=laundry_svc,
+            location='Kileleshwa',
+        )
+
+        self.client.force_authenticate(user=admin_user)
+        mail.outbox.clear()
+        inv_resp = self.client.post(
+            f'/api/v1/bookings/{booking.id}/send_invoice/',
+            {'weight_kg': '6.0'},
+            format='json',
+        )
+        self.assertEqual(inv_resp.status_code, 200)
+        self.assertEqual(inv_resp.data['amount'], '1500.00')
+        self.assertIn('/pay/', inv_resp.data['pay_url'])
+        self.assertIn('wa.me/', inv_resp.data['whatsapp_url'])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient_email='weighted@example.com',
+                notification_type='invoice',
+            ).exists()
+        )
+
+        prompt_resp = self.client.post(
+            f'/api/v1/bookings/{booking.id}/prompt_payment/',
+            format='json',
+        )
+        self.assertEqual(prompt_resp.status_code, 201)
+        self.assertEqual(prompt_resp.data['paybill'], '247247')
+        self.assertEqual(prompt_resp.data['account'], '312536')
+
+        done_resp = self.client.post(
+            f'/api/v1/bookings/{booking.id}/update_status/',
+            {'status': 'completed', 'note': 'Delivered clean laundry'},
+            format='json',
+        )
+        self.assertEqual(done_resp.status_code, 200)
+        self.assertIn('review_whatsapp_url', done_resp.data)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient_email='weighted@example.com',
+                notification_type='review',
+            ).exists()
+        )

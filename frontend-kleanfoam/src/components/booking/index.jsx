@@ -12,10 +12,14 @@ export function CustomerDashboard() {
   const {
     user,
     services,
+    defaults,
+    notifications,
+    unreadCount,
     logout,
     flash,
     refreshUser,
     refreshReviews,
+    refreshNotifications,
   } = useApp()
   const [searchParams, setSearchParams] = useSearchParams()
   const formId = useId()
@@ -80,13 +84,13 @@ export function CustomerDashboard() {
   }, [])
 
   useEffect(() => {
-    const paystackRef =
+    const cardRef =
       searchParams.get('reference') || searchParams.get('trxref')
-    if (!paystackRef) return
-    apiRequest(URLS.paystackVerify(paystackRef))
+    if (!cardRef) return
+    apiRequest(URLS.paystackVerify(cardRef))
       .then((tx) => {
         if (tx.status === 'success') {
-          flash('Paystack card payment confirmed!')
+          flash('Card payment confirmed!')
           loadData()
         } else {
           flash(tx.result_description || 'Payment verification pending.', true)
@@ -106,6 +110,25 @@ export function CustomerDashboard() {
       })
       flash(`Quotation ${decision}.`)
       loadData()
+    } catch (err) {
+      flash(err.message, true)
+    }
+  }
+
+  const handleMarkNotificationRead = async (id) => {
+    try {
+      await apiRequest(URLS.notificationMarkRead(id), { method: 'POST' })
+      await refreshNotifications()
+    } catch (err) {
+      flash(err.message, true)
+    }
+  }
+
+  const handleMarkAllRead = async () => {
+    try {
+      await apiRequest(URLS.notificationMarkAllRead, { method: 'POST' })
+      await refreshNotifications()
+      flash('All notifications marked as read.')
     } catch (err) {
       flash(err.message, true)
     }
@@ -217,6 +240,19 @@ export function CustomerDashboard() {
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'notifications'}
+            className={
+              activeTab === 'notifications'
+                ? 'filter-pill active'
+                : 'filter-pill'
+            }
+            onClick={() => setActiveTab('notifications')}
+          >
+            Notifications {unreadCount > 0 ? `(${unreadCount} new)` : ''}
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'review'}
             className={
               activeTab === 'review' ? 'filter-pill active' : 'filter-pill'
@@ -248,46 +284,62 @@ export function CustomerDashboard() {
               {loading ? (
                 <p className="muted">Loading bookings…</p>
               ) : bookings.length > 0 ? (
-                bookings.map((booking) => (
-                  <article className="request-row" key={booking.id}>
-                    <div className="request-row-main">
-                      <small>
-                        {booking.invoice_number || booking.reference}
-                      </small>
-                      <h3>{booking.service_name}</h3>
-                      <p>
-                        {booking.location} ·{' '}
-                        {booking.preferred_date || 'Date to be confirmed'}
-                        {booking.preferred_time && ` (${booking.preferred_time})`}
-                      </p>
-                      {booking.amount && (
-                        <p className="request-amount">
-                          Amount: <strong>{formatKES(booking.amount)}</strong> ·{' '}
-                          Payment:{' '}
-                          <span
-                            className={`pay-badge pay-${booking.payment_status}`}
-                          >
-                            {booking.payment_status_label ||
-                              booking.payment_status}
-                          </span>
+                bookings.map((booking) => {
+                  const canPay =
+                    booking.amount &&
+                    Number(booking.amount) > 0 &&
+                    booking.payment_status !== 'paid' &&
+                    booking.status !== 'cancelled'
+
+                  return (
+                    <article className="request-row" key={booking.id}>
+                      <div className="request-row-main">
+                        <small>
+                          {booking.invoice_number || booking.reference}
+                        </small>
+                        <h3>{booking.service_name}</h3>
+                        <p>
+                          {booking.location} ·{' '}
+                          {booking.preferred_date || 'Date to be confirmed'}
+                          {booking.preferred_time &&
+                            ` (${booking.preferred_time})`}
                         </p>
-                      )}
-                      {booking.history?.length > 0 && (
-                        <p className="request-history-note">
-                          Latest update:{' '}
-                          {booking.history[booking.history.length - 1].note ||
-                            booking.status_label}
-                        </p>
-                      )}
-                    </div>
-                    <div className="request-row-actions">
-                      <span className={`status status-${booking.status}`}>
-                        {booking.status_label || booking.status}
-                      </span>
-                      {booking.amount &&
-                        Number(booking.amount) > 0 &&
-                        booking.payment_status !== 'paid' &&
-                        booking.status !== 'cancelled' && (
+                        {booking.weight_kg && (
+                          <p>
+                            Measured weight: <b>{booking.weight_kg} kg</b>
+                          </p>
+                        )}
+                        {booking.amount && (
+                          <p className="request-amount">
+                            Invoice: <strong>{formatKES(booking.amount)}</strong>{' '}
+                            · Payment:{' '}
+                            <span
+                              className={`pay-badge pay-${booking.payment_status}`}
+                            >
+                              {booking.payment_status_label ||
+                                booking.payment_status}
+                            </span>
+                          </p>
+                        )}
+                        {canPay && (
+                          <p className="paybill-card-hint">
+                            M-Pesa Paybill: <b>{defaults.paybill}</b> · Acc:{' '}
+                            <b>{defaults.acc}</b>
+                          </p>
+                        )}
+                        {booking.history?.length > 0 && (
+                          <p className="request-history-note">
+                            Latest update:{' '}
+                            {booking.history[booking.history.length - 1].note ||
+                              booking.status_label}
+                          </p>
+                        )}
+                      </div>
+                      <div className="request-row-actions">
+                        <span className={`status status-${booking.status}`}>
+                          {booking.status_label || booking.status}
+                        </span>
+                        {canPay && (
                           <button
                             type="button"
                             className="button button-sm"
@@ -306,9 +358,10 @@ export function CustomerDashboard() {
                             Pay Now ↗
                           </button>
                         )}
-                    </div>
-                  </article>
-                ))
+                      </div>
+                    </article>
+                  )
+                })
               ) : (
                 <div className="empty-state">
                   No bookings yet. Your submitted requests will appear here.
@@ -339,7 +392,8 @@ export function CustomerDashboard() {
                       </p>
                       {quote.quoted_amount && (
                         <p className="request-amount">
-                          Quoted: <strong>{formatKES(quote.quoted_amount)}</strong>
+                          Quoted:{' '}
+                          <strong>{formatKES(quote.quoted_amount)}</strong>
                           {quote.valid_until &&
                             ` · Valid until ${quote.valid_until}`}
                         </p>
@@ -386,7 +440,10 @@ export function CustomerDashboard() {
                                 title: 'Pay accepted quotation',
                                 quoteId: quote.id,
                                 quoteReference: quote.reference,
-                                invoiceNumber: String(quote.reference).slice(0, 12),
+                                invoiceNumber: String(quote.reference).slice(
+                                  0,
+                                  12
+                                ),
                                 serviceName:
                                   quote.service_names?.join(', ') ||
                                   'Quoted Services',
@@ -408,13 +465,90 @@ export function CustomerDashboard() {
           </div>
         )}
 
+        {activeTab === 'notifications' && (
+          <section className="portal-card">
+            <div className="section-heading">
+              <h2>Your notifications</h2>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  className="button button-outline button-sm"
+                  onClick={handleMarkAllRead}
+                >
+                  Mark all as read
+                </button>
+              )}
+            </div>
+
+            {notifications.length === 0 ? (
+              <div className="empty-state">
+                You have no notifications yet. Invoices, booking updates, and
+                support replies will appear here.
+              </div>
+            ) : (
+              <div className="notifications-list">
+                {notifications.map((notif) => (
+                  <article
+                    key={notif.id}
+                    className={
+                      notif.is_read
+                        ? 'notification-item'
+                        : 'notification-item unread'
+                    }
+                  >
+                    <div>
+                      <small className="section-kicker">
+                        {notif.notification_type} ·{' '}
+                        {new Date(notif.created_at).toLocaleString()}
+                      </small>
+                      <h3>{notif.title}</h3>
+                      <p>{notif.message}</p>
+                    </div>
+                    <div className="notification-actions">
+                      {notif.action_url && (
+                        <Link className="button button-sm" to={notif.action_url}>
+                          {notif.action_label || 'Open'} ↗
+                        </Link>
+                      )}
+                      {!notif.is_read && (
+                        <button
+                          type="button"
+                          className="action-btn"
+                          onClick={() => handleMarkNotificationRead(notif.id)}
+                        >
+                          Mark read
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {activeTab === 'review' && (
           <section className="portal-card">
-            <h2>Share your experience with Kleanfoam</h2>
-            <p className="muted">
-              Rate our service out of 5 stars. Once approved by our team, your
-              review helps other customers choose with confidence.
-            </p>
+            <div className="google-review-callout">
+              <div>
+                <span className="section-kicker">ONLINE REVIEWS</span>
+                <h3>Review Kleanfoam Group on Google (Preferred)</h3>
+                <p className="muted">
+                  Sharing a review on Google helps neighbors find reliable
+                  laundry, cleaning, and car detailing care.
+                </p>
+              </div>
+              <a
+                className="button"
+                href={defaults.google_review_link}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Leave a Google Review (Preferred) ↗
+              </a>
+            </div>
+
+            <h2>Or submit a 5-star review directly</h2>
             <form className="admin-form" onSubmit={handleReviewSubmit}>
               <div className="form-row">
                 <div className="field">

@@ -6,13 +6,17 @@ from .views import (
     ChangePasswordView,
     CustomerViewSet,
     MeView,
+    NotificationViewSet,
     PasswordResetConfirmView,
     PasswordResetRequestView,
     RegisterView,
+    SystemConfigViewSet,
 )
 
 router = DefaultRouter()
 router.register('customers', CustomerViewSet, basename='customer')
+router.register('configs', SystemConfigViewSet, basename='system-config')
+router.register('notifications', NotificationViewSet, basename='notification')
 
 urlpatterns = [
     path('register/', RegisterView.as_view(), name='auth-register'),

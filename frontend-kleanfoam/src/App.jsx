@@ -8,7 +8,10 @@ import {
 } from 'react-router-dom'
 
 import './App.css'
+import { AdminMessages } from './components/admin/AdminMessages'
 import { AdminReviews } from './components/admin/AdminReviews'
+import { AdminServiceAreas } from './components/admin/AdminServiceAreas'
+import { AdminSettings } from './components/admin/AdminSettings'
 import { CustomerList } from './components/auth/customers/customerList'
 import { Login } from './components/auth/login'
 import { PasswordReset } from './components/auth/passwordReset'
@@ -17,6 +20,7 @@ import { AdminBlogs, BlogDetail, BlogList } from './components/blog'
 import { CustomerDashboard } from './components/booking'
 import { BookingForm } from './components/booking/bookingform'
 import { AdminBookings } from './components/booking/bookingLists'
+import { PayBookingPage } from './components/booking/PayBookingPage'
 import { Footer } from './components/common/footer'
 import { Header } from './components/common/header'
 import { RequireAdmin, RequireAuth } from './components/common/RouteGuards'
@@ -25,6 +29,7 @@ import { ServicesList } from './components/services/servicesList'
 import { Home, NotFound, ServiceAreas } from './components/website'
 import { About } from './components/website/about'
 import { ContactUs } from './components/website/contactUs'
+import { ReviewPage } from './components/website/ReviewPage'
 import { AppProvider } from './context/AppContext'
 import { useApp } from './context/useApp'
 
@@ -69,6 +74,8 @@ function AppLayout() {
         <Route path="/service-areas" element={<ServiceAreas />} />
         <Route path="/blog" element={<BlogList />} />
         <Route path="/blog/:slug" element={<BlogDetail />} />
+        <Route path="/pay/:reference" element={<PayBookingPage />} />
+        <Route path="/review" element={<ReviewPage />} />
 
         <Route path="/account/login" element={<Login />} />
         <Route path="/account/register" element={<Signup />} />
@@ -128,6 +135,30 @@ function AppLayout() {
           element={
             <RequireAdmin>
               <AdminReviews />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/service-areas"
+          element={
+            <RequireAdmin>
+              <AdminServiceAreas />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/messages"
+          element={
+            <RequireAdmin>
+              <AdminMessages />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/settings"
+          element={
+            <RequireAdmin>
+              <AdminSettings />
             </RequireAdmin>
           }
         />

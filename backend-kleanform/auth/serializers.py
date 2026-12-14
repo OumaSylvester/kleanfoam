@@ -6,8 +6,56 @@ from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 
-from .models import CustomerProfile
+from .models import CustomerProfile, Notification, SystemConfig
 from .permissions import get_user_role, is_admin_user, sync_user_role
+
+
+class SystemConfigSerializer(serializers.ModelSerializer):
+    """Serializer for Paybill, Account, WhatsApp, Tel, and Google Review configs."""
+
+    class Meta:
+        model = SystemConfig
+        fields = (
+            'id',
+            'name',
+            'value',
+            'is_default',
+            'created_at',
+            'updated_at',
+        )
+        read_only_fields = ('id', 'created_at', 'updated_at')
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    """Serializer for customer and admin in-app notifications."""
+
+    class Meta:
+        model = Notification
+        fields = (
+            'id',
+            'recipient',
+            'recipient_email',
+            'for_admin',
+            'title',
+            'message',
+            'notification_type',
+            'action_url',
+            'action_label',
+            'is_read',
+            'created_at',
+        )
+        read_only_fields = (
+            'id',
+            'recipient',
+            'recipient_email',
+            'for_admin',
+            'title',
+            'message',
+            'notification_type',
+            'action_url',
+            'action_label',
+            'created_at',
+        )
 
 
 class RegisterSerializer(serializers.ModelSerializer):

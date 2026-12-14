@@ -17,14 +17,24 @@ const DEFAULT_SETTINGS = {
   tagline: 'A Higher Standard of Care',
 }
 
+const DEFAULT_CONFIGS = {
+  paybill: '247247',
+  acc: '312536',
+  whatsapp_number: '+254739870214',
+  tel_number: '0739870214',
+  google_review_link: 'https://www.google.com/search?q=Kleanfoam+Group+reviews',
+}
+
 export function AppProvider({ children }) {
   const [services, setServices] = useState([])
   const [categories, setCategories] = useState([])
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
+  const [defaults, setDefaults] = useState(DEFAULT_CONFIGS)
   const [posts, setPosts] = useState([])
   const [blogCategories, setBlogCategories] = useState([])
   const [areas, setAreas] = useState([])
   const [reviews, setReviews] = useState([])
+  const [notifications, setNotifications] = useState([])
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(() => !getAccessToken())
   const [notice, setNotice] = useState('')
@@ -72,28 +82,62 @@ export function AppProvider({ children }) {
       const data = await apiRequest(`${URLS.reviews}?page_size=100`)
       setReviews(data.results || data)
     } catch {
-      // Public reviews failure should not block page load
+      // Ignore public fetch errors on initial load
+    }
+  }, [])
+
+  const refreshAreas = useCallback(async () => {
+    try {
+      const data = await apiRequest(`${URLS.serviceAreas}?page_size=100`)
+      setAreas(data.results || data)
+    } catch {
+      // Ignore public fetch errors
+    }
+  }, [])
+
+  const refreshDefaults = useCallback(async () => {
+    try {
+      const data = await apiRequest(URLS.systemConfigDefaults)
+      setDefaults((prev) => ({ ...prev, ...data }))
+    } catch {
+      // Retain safe fallback defaults
+    }
+  }, [])
+
+  const refreshNotifications = useCallback(async () => {
+    if (!getAccessToken()) {
+      setNotifications([])
+      return
+    }
+    try {
+      const data = await apiRequest(`${URLS.notifications}?page_size=50`)
+      setNotifications(data.results || data)
+    } catch {
+      // Ignore when unauthenticated
     }
   }, [])
 
   const refreshUser = useCallback(async () => {
     if (!getAccessToken()) {
       setUser(null)
+      setNotifications([])
       setAuthReady(true)
       return null
     }
     try {
       const me = await apiRequest(URLS.me)
       setUser(me)
+      await refreshNotifications()
       return me
     } catch {
       clearTokens()
       setUser(null)
+      setNotifications([])
       return null
     } finally {
       setAuthReady(true)
     }
-  }, [])
+  }, [refreshNotifications])
 
   useEffect(() => {
     let active = true
@@ -104,26 +148,54 @@ export function AppProvider({ children }) {
       apiRequest(`${URLS.blogCategories}?page_size=100`),
       apiRequest(`${URLS.reviews}?page_size=100`),
       apiRequest(URLS.settings),
-      apiRequest(URLS.serviceAreas),
-    ]).then(([svcRes, catRes, postRes, bCatRes, revRes, setRes, areaRes]) => {
-      if (!active) return
-      if (svcRes.status === 'fulfilled') setServices(svcRes.value.results || svcRes.value)
-      if (catRes.status === 'fulfilled') setCategories(catRes.value.results || catRes.value)
-      if (postRes.status === 'fulfilled') setPosts(postRes.value.results || postRes.value)
-      if (bCatRes.status === 'fulfilled') setBlogCategories(bCatRes.value.results || bCatRes.value)
-      if (revRes.status === 'fulfilled') setReviews(revRes.value.results || revRes.value)
-      if (setRes.status === 'fulfilled') setSettings(setRes.value)
-      if (areaRes.status === 'fulfilled') setAreas(areaRes.value.results || areaRes.value)
-    })
+      apiRequest(`${URLS.serviceAreas}?page_size=100`),
+      apiRequest(URLS.systemConfigDefaults),
+    ]).then(
+      ([
+        svcRes,
+        catRes,
+        postRes,
+        bCatRes,
+        revRes,
+        setRes,
+        areaRes,
+        defRes,
+      ]) => {
+        if (!active) return
+        if (svcRes.status === 'fulfilled')
+          setServices(svcRes.value.results || svcRes.value)
+        if (catRes.status === 'fulfilled')
+          setCategories(catRes.value.results || catRes.value)
+        if (postRes.status === 'fulfilled')
+          setPosts(postRes.value.results || postRes.value)
+        if (bCatRes.status === 'fulfilled')
+          setBlogCategories(bCatRes.value.results || bCatRes.value)
+        if (revRes.status === 'fulfilled')
+          setReviews(revRes.value.results || revRes.value)
+        if (setRes.status === 'fulfilled') setSettings(setRes.value)
+        if (areaRes.status === 'fulfilled')
+          setAreas(areaRes.value.results || areaRes.value)
+        if (defRes.status === 'fulfilled')
+          setDefaults((prev) => ({ ...prev, ...defRes.value }))
+      }
+    )
 
     if (getAccessToken()) {
-      apiRequest(URLS.me)
-        .then((me) => {
-          if (active) setUser(me)
-        })
-        .catch(() => {
-          clearTokens()
-          if (active) setUser(null)
+      Promise.allSettled([
+        apiRequest(URLS.me),
+        apiRequest(`${URLS.notifications}?page_size=50`),
+      ])
+        .then(([meRes, notifRes]) => {
+          if (!active) return
+          if (meRes.status === 'fulfilled') {
+            setUser(meRes.value)
+          } else {
+            clearTokens()
+            setUser(null)
+          }
+          if (notifRes.status === 'fulfilled') {
+            setNotifications(notifRes.value.results || notifRes.value)
+          }
         })
         .finally(() => {
           if (active) setAuthReady(true)
@@ -145,10 +217,22 @@ export function AppProvider({ children }) {
       const me = tokens.user || (await apiRequest(URLS.me))
       setUser(me)
       setAuthReady(true)
-      await Promise.all([refreshCatalog(), refreshBlog(), refreshReviews()])
+      await Promise.all([
+        refreshCatalog(),
+        refreshBlog(),
+        refreshReviews(),
+        refreshAreas(),
+        refreshNotifications(),
+      ])
       return me
     },
-    [refreshBlog, refreshCatalog, refreshReviews]
+    [
+      refreshAreas,
+      refreshBlog,
+      refreshCatalog,
+      refreshNotifications,
+      refreshReviews,
+    ]
   )
 
   const register = useCallback(
@@ -172,14 +256,29 @@ export function AppProvider({ children }) {
   const logout = useCallback(() => {
     clearTokens()
     setUser(null)
+    setNotifications([])
     refreshCatalog()
     refreshBlog()
     refreshReviews()
-  }, [refreshBlog, refreshCatalog, refreshReviews])
+    refreshAreas()
+  }, [refreshAreas, refreshBlog, refreshCatalog, refreshReviews])
+
+  const whatsappNumber =
+    defaults.whatsapp_number || settings.whatsapp_number || '+254739870214'
+  const telNumber = defaults.tel_number || settings.phone || '0739870214'
 
   const whatsapp = useMemo(
-    () => buildWhatsAppUrl(settings.whatsapp_number),
-    [settings.whatsapp_number]
+    () =>
+      buildWhatsAppUrl(
+        whatsappNumber,
+        'Hello Kleanfoam Group, I would like to inquire about your services.'
+      ),
+    [whatsappNumber]
+  )
+
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.is_read).length,
+    [notifications]
   )
 
   const groupedServices = useMemo(
@@ -202,10 +301,15 @@ export function AppProvider({ children }) {
       categories,
       groupedServices,
       settings,
+      defaults,
+      whatsappNumber,
+      telNumber,
       posts,
       blogCategories,
       areas,
       reviews,
+      notifications,
+      unreadCount,
       user,
       authReady,
       whatsapp,
@@ -216,6 +320,9 @@ export function AppProvider({ children }) {
       refreshCatalog,
       refreshBlog,
       refreshReviews,
+      refreshAreas,
+      refreshDefaults,
+      refreshNotifications,
       refreshUser,
       setUser,
       login,
@@ -227,10 +334,15 @@ export function AppProvider({ children }) {
       categories,
       groupedServices,
       settings,
+      defaults,
+      whatsappNumber,
+      telNumber,
       posts,
       blogCategories,
       areas,
       reviews,
+      notifications,
+      unreadCount,
       user,
       authReady,
       whatsapp,
@@ -241,6 +353,9 @@ export function AppProvider({ children }) {
       refreshCatalog,
       refreshBlog,
       refreshReviews,
+      refreshAreas,
+      refreshDefaults,
+      refreshNotifications,
       refreshUser,
       login,
       register,

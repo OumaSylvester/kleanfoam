@@ -17,6 +17,8 @@ export function CreateServiceForm({ service = null, onSaved, onCancel }) {
     description: service?.description || '',
     price_mode: service?.price_mode || 'quote',
     starting_price: service?.starting_price || '',
+    supports_weight: Boolean(service?.supports_weight),
+    price_per_kg: service?.price_per_kg || '',
     benefitsText: Array.isArray(service?.benefits)
       ? service.benefits.join('\n')
       : '',
@@ -54,6 +56,10 @@ export function CreateServiceForm({ service = null, onSaved, onCancel }) {
         if (form.price_mode === 'starting' && form.starting_price !== '') {
           fd.append('starting_price', form.starting_price)
         }
+        fd.append('supports_weight', String(form.supports_weight))
+        if (form.supports_weight && form.price_per_kg !== '') {
+          fd.append('price_per_kg', form.price_per_kg)
+        }
         fd.append('benefits', JSON.stringify(benefits))
         fd.append('is_active', String(form.is_active))
         fd.append('image', imageFile)
@@ -69,6 +75,11 @@ export function CreateServiceForm({ service = null, onSaved, onCancel }) {
           starting_price:
             form.price_mode === 'starting' && form.starting_price !== ''
               ? form.starting_price
+              : null,
+          supports_weight: form.supports_weight,
+          price_per_kg:
+            form.supports_weight && form.price_per_kg !== ''
+              ? form.price_per_kg
               : null,
           benefits,
           is_active: form.is_active,
@@ -185,6 +196,34 @@ export function CreateServiceForm({ service = null, onSaved, onCancel }) {
               step="0.01"
               required
               value={form.starting_price}
+              onChange={handleChange}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="form-row">
+        <label className="checkbox-inline">
+          <input
+            type="checkbox"
+            name="supports_weight"
+            checked={form.supports_weight}
+            onChange={handleChange}
+          />
+          <span>Measured by weight (kg) before invoicing (e.g. Laundry)</span>
+        </label>
+
+        {form.supports_weight && (
+          <div className="field">
+            <label htmlFor={`${formId}-pkg`}>Rate per kg (KES, optional)</label>
+            <input
+              id={`${formId}-pkg`}
+              name="price_per_kg"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="e.g. 250"
+              value={form.price_per_kg}
               onChange={handleChange}
             />
           </div>

@@ -1,11 +1,16 @@
 import { Link } from 'react-router-dom'
 
 import { useApp } from '../../../context/useApp'
+import { buildWhatsAppUrl } from '../../../utils/api'
 
 const CURRENT_YEAR = new Date().getFullYear()
 
 export function Footer() {
-  const { settings, whatsapp } = useApp()
+  const { settings, whatsappNumber, telNumber } = useApp()
+  const whatsappChatUrl = buildWhatsAppUrl(
+    whatsappNumber,
+    'Hello Kleanfoam Group, I would like to book or inquire about a service.'
+  )
 
   return (
     <footer className="footer">
@@ -30,22 +35,20 @@ export function Footer() {
           <Link to="/about">About us</Link>
           <Link to="/service-areas">Service areas</Link>
           <Link to="/blog">Journal &amp; tips</Link>
+          <Link to="/review">Client reviews</Link>
         </div>
 
         <div>
           <b>Get in touch</b>
-          {settings.phone && (
-            <a href={`tel:${settings.phone}`}>{settings.phone}</a>
-          )}
+          <a href={whatsappChatUrl} target="_blank" rel="noreferrer">
+            WhatsApp: {whatsappNumber} ↗
+          </a>
+          <a href={`tel:${telNumber}`}>Call us: {telNumber}</a>
+          <Link to="/contact">Send us a message ↗</Link>
           {settings.email && (
             <a href={`mailto:${settings.email}`}>{settings.email}</a>
           )}
           {settings.address && <span>{settings.address}</span>}
-          {whatsapp && (
-            <a href={whatsapp} target="_blank" rel="noreferrer">
-              WhatsApp us ↗
-            </a>
-          )}
         </div>
 
         <div>

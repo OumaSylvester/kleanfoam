@@ -110,6 +110,15 @@ class ContactMessage(models.Model):
     phone = models.CharField(max_length=40, blank=True)
     subject = models.CharField(max_length=180, blank=True)
     message = models.TextField()
+    admin_reply = models.TextField(blank=True)
+    replied_at = models.DateTimeField(null=True, blank=True)
+    replied_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='replied_contact_messages',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     is_read = models.BooleanField(default=False)
 

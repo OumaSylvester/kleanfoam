@@ -1,10 +1,11 @@
 from django.contrib.auth.models import User
+from django.core import mail
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from auth.models import CustomerProfile
+from auth.models import CustomerProfile, Notification
 from auth.permissions import sync_user_role
-from .models import BusinessSettings, Review, ServiceArea
+from .models import BusinessSettings, ContactMessage, Review, ServiceArea
 
 
 class WebsiteApiTests(TestCase):
@@ -63,3 +64,43 @@ class WebsiteApiTests(TestCase):
         client.force_authenticate(user=None)
         public_after = client.get('/api/v1/reviews/')
         self.assertEqual(len(public_after.data['results']), 2)
+
+    def test_admin_can_reply_to_contact_message_and_notify_client(self):
+        client = APIClient()
+        create_msg = client.post(
+            '/api/v1/contact/',
+            {
+                'name': 'Inquiry User',
+                'email': 'inquiry@example.com',
+                'phone': '0712000111',
+                'subject': 'Carpet Quote',
+                'message': 'How much for 2 carpets?',
+            },
+            format='json',
+        )
+        self.assertEqual(create_msg.status_code, 201)
+        msg_id = create_msg.data['id']
+
+        admin_user = User.objects.create_user(
+            username='msgadmin@example.com',
+            email='msgadmin@example.com',
+            password='AdminPassword!23',
+        )
+        sync_user_role(admin_user, CustomerProfile.ROLE_ADMIN)
+        client.force_authenticate(user=admin_user)
+
+        mail.outbox.clear()
+        reply_resp = client.post(
+            f'/api/v1/contact-messages/{msg_id}/reply/',
+            {'reply': 'We charge KES 1,500 per standard carpet.'},
+            format='json',
+        )
+        self.assertEqual(reply_resp.status_code, 200)
+        self.assertTrue(reply_resp.data['is_read'])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient_email='inquiry@example.com',
+                notification_type='message',
+            ).exists()
+        )

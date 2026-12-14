@@ -6,7 +6,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from auth.permissions import ADMIN_GROUP_NAME, sync_user_role
-from .models import CustomerProfile
+from .models import CustomerProfile, Notification, SystemConfig, create_notification
 
 
 class AuthAndCustomerTests(TestCase):
@@ -162,3 +162,49 @@ class AuthAndCustomerTests(TestCase):
         )
         self.assertEqual(delete_resp.status_code, 204)
         self.assertFalse(User.objects.filter(pk=customer_id).exists())
+
+    def test_system_config_defaults_and_notifications(self):
+        defaults_resp = self.client.get('/api/v1/auth/configs/defaults/')
+        self.assertEqual(defaults_resp.status_code, 200)
+        self.assertEqual(defaults_resp.data['paybill'], '247247')
+        self.assertEqual(defaults_resp.data['acc'], '312536')
+        self.assertEqual(defaults_resp.data['whatsapp_number'], '+254739870214')
+        self.assertEqual(defaults_resp.data['tel_number'], '0739870214')
+
+        admin_user = User.objects.create_user(
+            username='admin2@example.com',
+            email='admin2@example.com',
+            password='AdminPassword!23',
+        )
+        sync_user_role(admin_user, CustomerProfile.ROLE_ADMIN)
+        self.client.force_authenticate(user=admin_user)
+
+        create_cfg = self.client.post(
+            '/api/v1/auth/configs/',
+            {'name': 'Paybill', 'value': '555666', 'is_default': True},
+            format='json',
+        )
+        self.assertEqual(create_cfg.status_code, 201)
+        self.assertEqual(
+            SystemConfig.objects.filter(name='Paybill', is_default=True).count(),
+            1,
+        )
+        defaults_after = self.client.get('/api/v1/auth/configs/defaults/')
+        self.assertEqual(defaults_after.data['paybill'], '555666')
+
+        customer = User.objects.create_user(
+            username='notify@example.com',
+            email='notify@example.com',
+            password='UserPassword!23',
+        )
+        sync_user_role(customer, CustomerProfile.ROLE_CUSTOMER)
+        create_notification(
+            title='Invoice ready',
+            message='Please pay',
+            notification_type='invoice',
+            email='notify@example.com',
+        )
+        self.client.force_authenticate(user=customer)
+        notif_resp = self.client.get('/api/v1/auth/notifications/')
+        self.assertEqual(notif_resp.status_code, 200)
+        self.assertEqual(len(notif_resp.data['results']), 1)

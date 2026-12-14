@@ -1,3 +1,4 @@
+from django.utils.text import slugify
 from rest_framework import serializers
 
 from .models import (
@@ -7,6 +8,19 @@ from .models import (
     ServiceArea,
     Testimonial,
 )
+
+
+def _unique_area_slug(name, instance=None):
+    base = slugify(name) or 'area'
+    candidate = base
+    counter = 2
+    qs = ServiceArea.objects.all()
+    if instance is not None:
+        qs = qs.exclude(pk=instance.pk)
+    while qs.filter(slug=candidate).exists():
+        candidate = f'{base}-{counter}'
+        counter += 1
+    return candidate
 
 
 class BusinessSettingsSerializer(serializers.ModelSerializer):
@@ -30,11 +44,21 @@ class BusinessSettingsSerializer(serializers.ModelSerializer):
 
 
 class ServiceAreaSerializer(serializers.ModelSerializer):
-    """Serializer for service coverage areas."""
+    """Serializer for service coverage areas with auto-generated slug."""
+
+    slug = serializers.SlugField(required=False, allow_blank=True)
 
     class Meta:
         model = ServiceArea
         fields = '__all__'
+
+    def validate(self, attrs):
+        if not attrs.get('slug'):
+            if self.instance and self.instance.slug:
+                attrs['slug'] = self.instance.slug
+            elif attrs.get('name'):
+                attrs['slug'] = _unique_area_slug(attrs['name'], self.instance)
+        return attrs
 
 
 class TestimonialSerializer(serializers.ModelSerializer):
@@ -78,7 +102,9 @@ class ReviewSerializer(serializers.ModelSerializer):
 
 
 class ContactMessageSerializer(serializers.ModelSerializer):
-    """Serializer for inbound contact form submissions."""
+    """Serializer for inbound contact form submissions and admin replies."""
+
+    replied_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = ContactMessage
@@ -89,7 +115,21 @@ class ContactMessageSerializer(serializers.ModelSerializer):
             'phone',
             'subject',
             'message',
+            'admin_reply',
+            'replied_at',
+            'replied_by_name',
             'is_read',
             'created_at',
         )
-        read_only_fields = ('id', 'is_read', 'created_at')
+        read_only_fields = (
+            'id',
+            'admin_reply',
+            'replied_at',
+            'replied_by_name',
+            'created_at',
+        )
+
+    def get_replied_by_name(self, obj):
+        if not obj.replied_by:
+            return ''
+        return obj.replied_by.get_full_name() or obj.replied_by.username

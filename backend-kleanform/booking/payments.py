@@ -9,6 +9,7 @@ from urllib import request as urllib_request
 
 from django.conf import settings
 
+from auth.models import get_system_defaults
 from .models import BookingStatusHistory
 
 
@@ -135,9 +136,12 @@ def _get_mpesa_token():
 
 
 def initiate_mpesa_stk_push(transaction, account_reference, description):
-    """Trigger Daraja STK Push or sandbox simulation when credentials are unset."""
+    """Trigger Daraja STK Push using default Paybill & Account from SystemConfig."""
     phone = normalize_kenyan_phone(transaction.phone_number)
     transaction.phone_number = phone
+    defaults = get_system_defaults()
+    paybill = defaults.get('paybill') or settings.MPESA_SHORTCODE
+    default_acc = defaults.get('acc') or str(account_reference)[:12]
 
     if not mpesa_is_configured():
         if not settings.DEBUG:
@@ -149,12 +153,14 @@ def initiate_mpesa_stk_push(transaction, account_reference, description):
         transaction.checkout_request_id = demo_checkout_id
         transaction.merchant_request_id = f'MR_DEMO_{transaction.id}'
         transaction.result_description = (
-            'STK Push simulated in development mode. Set MPESA_CONSUMER_KEY, '
-            'MPESA_CONSUMER_SECRET, and MPESA_PASSKEY for live Daraja.'
+            f'M-Pesa STK Push sent to {phone} for Paybill {paybill} '
+            f'Account {default_acc} (sandbox simulation).'
         )
         transaction.save()
         return {
             'simulated': True,
+            'paybill': paybill,
+            'account': default_acc,
             'checkout_request_id': demo_checkout_id,
             'customer_message': transaction.result_description,
         }
@@ -162,21 +168,21 @@ def initiate_mpesa_stk_push(transaction, account_reference, description):
     token = _get_mpesa_token()
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
     raw_password = (
-        f'{settings.MPESA_SHORTCODE}{settings.MPESA_PASSKEY}{timestamp}'
+        f'{paybill}{settings.MPESA_PASSKEY}{timestamp}'
     ).encode('utf-8')
     password = base64.b64encode(raw_password).decode('ascii')
 
     payload = {
-        'BusinessShortCode': settings.MPESA_SHORTCODE,
+        'BusinessShortCode': paybill,
         'Password': password,
         'Timestamp': timestamp,
         'TransactionType': 'CustomerPayBillOnline',
         'Amount': max(1, int(round(float(transaction.amount)))),
         'PartyA': phone,
-        'PartyB': settings.MPESA_SHORTCODE,
+        'PartyB': paybill,
         'PhoneNumber': phone,
         'CallBackURL': settings.MPESA_CALLBACK_URL,
-        'AccountReference': str(account_reference)[:12],
+        'AccountReference': str(default_acc)[:12],
         'TransactionDesc': str(description)[:13],
     }
     resp = _http_json(
@@ -189,12 +195,14 @@ def initiate_mpesa_stk_push(transaction, account_reference, description):
     transaction.merchant_request_id = resp.get('MerchantRequestID', '')
     transaction.result_description = resp.get(
         'CustomerMessage',
-        'STK Push sent to your phone.',
+        f'STK Push sent to {phone} (Paybill {paybill}, Acc {default_acc}).',
     )
     transaction.raw_payload = resp
     transaction.save()
     return {
         'simulated': False,
+        'paybill': paybill,
+        'account': default_acc,
         'checkout_request_id': transaction.checkout_request_id,
         'customer_message': transaction.result_description,
     }

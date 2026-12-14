@@ -2295,3 +2295,190 @@ dialog::backdrop {
     max-width: 100%;
   }
 }
+
+/* Additional Interactive UI Blocks */
+.whatsapp-book-box {
+  margin: 20px 0 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.whatsapp-cta-btn {
+  background: #1f5c41;
+  border-color: #1f5c41;
+  color: var(--white);
+}
+
+.whatsapp-cta-btn:hover:not(:disabled) {
+  background: #174631;
+}
+
+.whatsapp-book-box small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.paybill-manual-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: #f5f2eb;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--bronze);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--navy);
+}
+
+.paybill-manual-box b {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.paybill-manual-box p {
+  margin: 0;
+}
+
+.paybill-card-hint {
+  font-size: 11px !important;
+  color: var(--bronze-dark) !important;
+  margin-top: 4px !important;
+}
+
+.notifications-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.notification-item {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  background: #faf9f6;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.notification-item.unread {
+  background: #ffffff;
+  border-left: 4px solid var(--bronze);
+}
+
+.notification-item h3 {
+  font: 600 15px Manrope, sans-serif;
+  color: var(--navy);
+  margin: 4px 0;
+}
+
+.notification-item p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.notification-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.google-review-callout {
+  background: linear-gradient(135deg, #f9f7f2 0%, #ede7dc 100%);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--bronze);
+  border-radius: 8px;
+  padding: 22px;
+  margin: 22px 0 28px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.google-review-callout h3 {
+  font: 700 18px Manrope, sans-serif;
+  color: var(--navy);
+  margin: 6px 0;
+}
+
+.preferred-tag {
+  color: var(--bronze-dark);
+  font-weight: 700;
+}
+
+.invoice-pay-card {
+  max-width: 680px;
+  margin: 0 auto;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 36px;
+}
+
+.invoice-pay-card h1 {
+  font: 700 30px Manrope, sans-serif;
+  color: var(--navy);
+  margin: 8px 0 6px;
+}
+
+.invoice-pay-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin: 22px 0;
+  padding: 18px;
+  background: #f8f6f0;
+  border-radius: 8px;
+}
+
+.invoice-pay-grid small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--bronze-dark);
+  margin-bottom: 4px;
+}
+
+.invoice-pay-grid strong {
+  font-size: 18px;
+  color: var(--navy);
+}
+
+.dispatch-banner {
+  background: #e3ebe5;
+  border: 1px solid #bcd0c1;
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #1d5d3f;
+}
+
+.dispatch-banner-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.action-btn.primary-chip {
+  background: var(--navy);
+  color: var(--white);
+  border-color: var(--navy);
+}
+
+.admin-unread-pill {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #f3d2a4;
+}
