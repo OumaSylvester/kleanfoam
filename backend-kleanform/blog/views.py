@@ -1,5 +1,7 @@
-from rest_framework import permissions, viewsets
+from django.db.models.deletion import ProtectedError
+from rest_framework import permissions, status, viewsets
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.response import Response
 
 from auth.permissions import IsAdminUser, is_admin_user
 from .models import BlogCategory, BlogPost
@@ -17,6 +19,20 @@ class BlogCategoryViewSet(viewsets.ModelViewSet):
         if self.action in ('list', 'retrieve'):
             return [permissions.AllowAny()]
         return [IsAdminUser()]
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {
+                    'detail': (
+                        'Cannot delete this blog category while articles '
+                        'reference it.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
 
 class BlogPostViewSet(viewsets.ModelViewSet):

@@ -12,15 +12,15 @@ export function Footer() {
       <div className="footer-main">
         <div>
           <Link className="brand footer-brand" to="/">
-            <span className="brand-mark">K</span>
-            <span>
-              <b>KLEANFOAM</b>
-              <small>GROUP · CLEANING · LAUNDRY · AUTO CARE</small>
-            </span>
+            <img
+              src="/kleanfoam-logo.jpg"
+              alt="Kleanfoam Group — A Higher Standard of Care"
+              className="brand-logo brand-logo-footer"
+            />
           </Link>
           <p>
-            Thoughtful care for the spaces, fabrics and vehicles that matter to
-            you.
+            A higher standard of care across laundry services, residential &amp;
+            office cleaning, and car wash &amp; car detailing.
           </p>
         </div>
 
@@ -28,12 +28,15 @@ export function Footer() {
           <b>Explore</b>
           <Link to="/services">Our services</Link>
           <Link to="/about">About us</Link>
-          <Link to="/blog">Journal</Link>
+          <Link to="/service-areas">Service areas</Link>
+          <Link to="/blog">Journal &amp; tips</Link>
         </div>
 
         <div>
           <b>Get in touch</b>
-          {settings.phone && <a href={`tel:${settings.phone}`}>{settings.phone}</a>}
+          {settings.phone && (
+            <a href={`tel:${settings.phone}`}>{settings.phone}</a>
+          )}
           {settings.email && (
             <a href={`mailto:${settings.email}`}>{settings.email}</a>
           )}
@@ -48,8 +51,9 @@ export function Footer() {
         <div>
           <b>Customer care</b>
           <Link to="/book">Book a service</Link>
-          <Link to="/request-quote">Request a quote</Link>
+          <Link to="/request-quote">Request a free quote</Link>
           <Link to="/account/login">Customer account</Link>
+          <Link to="/contact">Contact support</Link>
         </div>
       </div>
 

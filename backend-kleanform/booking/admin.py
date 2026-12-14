@@ -3,8 +3,25 @@ from django.contrib import admin
 from .models import (
     Booking,
     BookingStatusHistory,
+    PaymentTransaction,
     QuoteRequest,
 )
+
+
+@admin.register(PaymentTransaction)
+class PaymentTransactionAdmin(admin.ModelAdmin):
+    list_display = (
+        'reference',
+        'provider',
+        'amount',
+        'currency',
+        'status',
+        'provider_reference',
+        'created_at',
+    )
+    list_filter = ('provider', 'status')
+    search_fields = ('reference', 'provider_reference', 'checkout_request_id', 'email', 'phone_number')
+    readonly_fields = ('reference', 'created_at', 'updated_at')
 
 
 class HistoryInline(admin.TabularInline):
@@ -16,15 +33,17 @@ class HistoryInline(admin.TabularInline):
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
     list_display = (
-        'reference',
+        'invoice_number',
         'customer_name',
         'service',
         'preferred_date',
         'status',
+        'payment_status',
+        'amount',
         'created_at',
     )
-    list_filter = ('status', 'service', 'preferred_date')
-    search_fields = ('reference', 'customer_name', 'email', 'phone')
+    list_filter = ('status', 'payment_status', 'source', 'service', 'preferred_date')
+    search_fields = ('invoice_number', 'reference', 'customer_name', 'email', 'phone')
     inlines = [HistoryInline]
 
     def save_model(self, request, obj, form, change):

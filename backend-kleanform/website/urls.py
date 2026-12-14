@@ -5,6 +5,7 @@ from .views import (
     BusinessSettingsView,
     ContactMessageAdminViewSet,
     ContactMessageView,
+    ReviewViewSet,
     ServiceAreaViewSet,
     TestimonialViewSet,
 )
@@ -12,6 +13,7 @@ from .views import (
 router = DefaultRouter()
 router.register('service-areas', ServiceAreaViewSet, basename='area')
 router.register('testimonials', TestimonialViewSet, basename='testimonial')
+router.register('reviews', ReviewViewSet, basename='review')
 router.register(
     'contact-messages',
     ContactMessageAdminViewSet,

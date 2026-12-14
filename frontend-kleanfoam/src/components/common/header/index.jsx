@@ -12,11 +12,11 @@ export function Header() {
   return (
     <header className="header">
       <Link className="brand" to="/" onClick={closeMenu}>
-        <span className="brand-mark">K</span>
-        <span>
-          <b>KLEANFOAM</b>
-          <small>GROUP · CLEANING · LAUNDRY · AUTO CARE</small>
-        </span>
+        <img
+          src="/kleanfoam-logo.jpg"
+          alt="Kleanfoam Group — A Higher Standard of Care"
+          className="brand-logo"
+        />
       </Link>
 
       <button
@@ -24,12 +24,17 @@ export function Header() {
         className="menu-toggle"
         onClick={() => setMenuOpen((prev) => !prev)}
         aria-expanded={menuOpen}
+        aria-controls="primary-navigation"
         aria-label="Toggle navigation"
       >
-        ☰
+        {menuOpen ? '✕' : '☰'}
       </button>
 
-      <nav className={menuOpen ? 'nav open' : 'nav'} aria-label="Main navigation">
+      <nav
+        id="primary-navigation"
+        className={menuOpen ? 'nav open' : 'nav'}
+        aria-label="Primary navigation"
+      >
         <NavLink to="/services" onClick={closeMenu}>
           Services
         </NavLink>
@@ -37,17 +42,17 @@ export function Header() {
           About
         </NavLink>
         <NavLink to="/service-areas" onClick={closeMenu}>
-          Service areas
+          Areas
         </NavLink>
         <NavLink to="/blog" onClick={closeMenu}>
-          Journal
+          Blog
         </NavLink>
         <NavLink to="/contact" onClick={closeMenu}>
           Contact
         </NavLink>
         {user?.is_admin && (
-          <NavLink to="/admin/bookings" onClick={closeMenu}>
-            Admin
+          <NavLink to="/admin/bookings" className="nav-admin-link" onClick={closeMenu}>
+            Admin Portal
           </NavLink>
         )}
         <NavLink

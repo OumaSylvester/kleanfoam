@@ -3,4 +3,4 @@ Allow: /
 Disallow: /account/
 Disallow: /admin/
 Disallow: /api/
-Sitemap: https://your-domain.co.ke/sitemap.xml
+Sitemap: /sitemap.xml

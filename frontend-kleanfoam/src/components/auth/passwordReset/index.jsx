@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../../../context/useApp'
 import { apiRequest } from '../../../utils/api'
 import { URLS } from '../../../utils/urls'
+import { SeoHead } from '../../common/SeoHead'
 
 export function PasswordReset() {
   const { flash } = useApp()
@@ -73,172 +74,183 @@ export function PasswordReset() {
   }
 
   return (
-    <main className="auth-wrap">
-      <div className="auth-copy">
-        <div className="section-kicker">PASSWORD RECOVERY</div>
-        <h1>
-          {mode === 'confirm'
-            ? 'Choose a new password.'
-            : 'Reset your password.'}
-        </h1>
-        <p>
-          {mode === 'confirm'
-            ? 'Enter the reset details from your email and choose a strong new password.'
-            : 'Enter the email address linked to your Kleanfoam account and we will send you a reset link.'}
-        </p>
-      </div>
+    <>
+      <SeoHead title="Reset Password" noIndex />
+      <main className="auth-wrap">
+        <div className="auth-copy">
+          <img
+            src="/kleanfoam-logo.jpg"
+            alt="Kleanfoam Group"
+            className="auth-brand-logo"
+          />
+          <div className="section-kicker">PASSWORD RECOVERY</div>
+          <h1>
+            {mode === 'confirm'
+              ? 'Choose a new password.'
+              : 'Reset your password.'}
+          </h1>
+          <p>
+            {mode === 'confirm'
+              ? 'Enter the reset details from your email and choose a strong new password.'
+              : 'Enter the email address linked to your Kleanfoam account and we will send you a reset link.'}
+          </p>
+        </div>
 
-      {mode === 'request' ? (
-        <form className="auth-card" onSubmit={handleRequestSubmit}>
-          <h2>Forgot password</h2>
+        {mode === 'request' ? (
+          <form className="auth-card" onSubmit={handleRequestSubmit}>
+            <h2>Forgot password</h2>
 
-          {sent && (
-            <p className="success-inline" role="status">
-              Check your email inbox (or server console in development) for your
-              reset link and code.
-            </p>
-          )}
+            {sent && (
+              <p className="success-inline" role="status">
+                Check your email inbox (or server console in development) for
+                your reset link and code.
+              </p>
+            )}
 
-          <div className="field">
-            <label htmlFor={`${formId}-email`}>Email address</label>
-            <input
-              id={`${formId}-email`}
-              required
-              type="email"
-              name="email"
-              autoComplete="email"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="button submit-button"
-            disabled={busy}
-          >
-            {busy ? 'Sending link…' : 'Send reset instructions'} <span>↗</span>
-          </button>
-
-          <div className="auth-links">
-            <p>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setMode('confirm')}
-              >
-                Already have a reset UID and token?
-              </button>
-            </p>
-            <p>
-              Remembered your password? <Link to="/account/login">Sign in</Link>
-            </p>
-          </div>
-        </form>
-      ) : (
-        <form className="auth-card" onSubmit={handleConfirmSubmit}>
-          <h2>Set new password</h2>
-
-          <div className="field">
-            <label htmlFor={`${formId}-uid`}>Reset UID</label>
-            <input
-              id={`${formId}-uid`}
-              required
-              type="text"
-              name="uid"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={uid}
-              onChange={(event) => setUid(event.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor={`${formId}-token`}>Reset token</label>
-            <input
-              id={`${formId}-token`}
-              required
-              type="text"
-              name="token"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={token}
-              onChange={(event) => setToken(event.target.value)}
-            />
-          </div>
-
-          <div className="field">
-            <div className="label-row">
-              <label htmlFor={`${formId}-new-pw`}>New password</label>
-              <button
-                type="button"
-                className="text-button"
-                aria-pressed={showPassword}
-                onClick={() => setShowPassword((prev) => !prev)}
-              >
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
+            <div className="field">
+              <label htmlFor={`${formId}-email`}>Email address</label>
+              <input
+                id={`${formId}-email`}
+                required
+                type="email"
+                name="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
             </div>
-            <span id={`${formId}-pw-hint`} className="field-hint">
-              At least 8 characters.
-            </span>
-            <input
-              id={`${formId}-new-pw`}
-              required
-              type={showPassword ? 'text' : 'password'}
-              minLength={8}
-              name="new_password"
-              autoComplete="new-password"
-              aria-describedby={`${formId}-pw-hint`}
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-            />
-          </div>
 
-          <div className="field">
-            <label htmlFor={`${formId}-confirm-pw`}>Confirm new password</label>
-            <input
-              id={`${formId}-confirm-pw`}
-              required
-              type={showPassword ? 'text' : 'password'}
-              minLength={8}
-              name="confirm_password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-            />
-          </div>
+            <button
+              type="submit"
+              className="button submit-button"
+              disabled={busy}
+            >
+              {busy ? 'Sending link…' : 'Send reset instructions'} <span>↗</span>
+            </button>
 
-          <button
-            type="submit"
-            className="button submit-button"
-            disabled={busy}
-          >
-            {busy ? 'Resetting…' : 'Reset password'} <span>↗</span>
-          </button>
+            <div className="auth-links">
+              <p>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setMode('confirm')}
+                >
+                  Already have a reset UID and token?
+                </button>
+              </p>
+              <p>
+                Remembered your password?{' '}
+                <Link to="/account/login">Sign in</Link>
+              </p>
+            </div>
+          </form>
+        ) : (
+          <form className="auth-card" onSubmit={handleConfirmSubmit}>
+            <h2>Set new password</h2>
 
-          <div className="auth-links">
-            <p>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setMode('request')}
-              >
-                Request a new reset email
-              </button>
-            </p>
-            <p>
-              <Link to="/account/login">Back to sign in</Link>
-            </p>
-          </div>
-        </form>
-      )}
-    </main>
+            <div className="field">
+              <label htmlFor={`${formId}-uid`}>Reset UID</label>
+              <input
+                id={`${formId}-uid`}
+                required
+                type="text"
+                name="uid"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={uid}
+                onChange={(event) => setUid(event.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor={`${formId}-token`}>Reset token</label>
+              <input
+                id={`${formId}-token`}
+                required
+                type="text"
+                name="token"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <div className="label-row">
+                <label htmlFor={`${formId}-new-pw`}>New password</label>
+                <button
+                  type="button"
+                  className="text-button"
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
+              <span id={`${formId}-pw-hint`} className="field-hint">
+                At least 8 characters.
+              </span>
+              <input
+                id={`${formId}-new-pw`}
+                required
+                type={showPassword ? 'text' : 'password'}
+                minLength={8}
+                name="new_password"
+                autoComplete="new-password"
+                aria-describedby={`${formId}-pw-hint`}
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor={`${formId}-confirm-pw`}>
+                Confirm new password
+              </label>
+              <input
+                id={`${formId}-confirm-pw`}
+                required
+                type={showPassword ? 'text' : 'password'}
+                minLength={8}
+                name="confirm_password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="button submit-button"
+              disabled={busy}
+            >
+              {busy ? 'Resetting…' : 'Reset password'} <span>↗</span>
+            </button>
+
+            <div className="auth-links">
+              <p>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setMode('request')}
+                >
+                  Request a new reset email
+                </button>
+              </p>
+              <p>
+                <Link to="/account/login">Back to sign in</Link>
+              </p>
+            </div>
+          </form>
+        )}
+      </main>
+    </>
   )
 }
 

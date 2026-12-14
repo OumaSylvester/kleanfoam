@@ -5,16 +5,17 @@ from django.core import mail
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from auth.permissions import ADMIN_GROUP_NAME, sync_user_role
 from .models import CustomerProfile
 
 
 class AuthAndCustomerTests(TestCase):
-    """Tests for registration, password reset, and admin customer CRUD."""
+    """Tests for registration, role security, password reset, and customer CRUD."""
 
     def setUp(self):
         self.client = APIClient()
 
-    def test_customer_can_register_and_profile_is_created(self):
+    def test_customer_can_register_and_role_cannot_be_escalated(self):
         response = self.client.post(
             '/api/v1/auth/register/',
             {
@@ -22,16 +23,55 @@ class AuthAndCustomerTests(TestCase):
                 'username': 'new@example.com',
                 'full_name': 'New Customer',
                 'phone': '0712345678',
+                'address': 'Westlands, Nairobi',
                 'password': 'a-secure-password-123',
+                'is_admin': True,
+                'role': 'admin',
             },
             format='json',
         )
         self.assertEqual(response.status_code, 201)
         user = User.objects.get(email='new@example.com')
         self.assertTrue(user.check_password('a-secure-password-123'))
+        self.assertFalse(user.is_staff)
         profile = CustomerProfile.objects.get(user=user)
         self.assertEqual(profile.phone, '0712345678')
+        self.assertEqual(profile.role, CustomerProfile.ROLE_CUSTOMER)
         self.assertFalse(profile.is_admin)
+
+        # Customer cannot self-escalate via /auth/me/
+        self.client.force_authenticate(user=user)
+        me_patch = self.client.patch(
+            '/api/v1/auth/me/',
+            {'role': 'admin', 'is_admin': True, 'phone': '0799000111'},
+            format='json',
+        )
+        self.assertEqual(me_patch.status_code, 200)
+        self.assertFalse(me_patch.data['is_admin'])
+        self.assertEqual(me_patch.data['role'], 'customer')
+        self.assertEqual(me_patch.data['phone'], '0799000111')
+
+    def test_login_returns_role_and_user_payload(self):
+        admin_user = User.objects.create_user(
+            username='admin@example.com',
+            email='admin@example.com',
+            password='StrongPassword!23',
+            first_name='Site Admin',
+        )
+        sync_user_role(admin_user, CustomerProfile.ROLE_ADMIN)
+
+        response = self.client.post(
+            '/api/v1/auth/token/',
+            {'username': 'ADMIN@EXAMPLE.COM', 'password': 'StrongPassword!23'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('access', response.data)
+        self.assertTrue(response.data['user']['is_admin'])
+        self.assertEqual(response.data['user']['role'], 'admin')
+        self.assertTrue(
+            admin_user.groups.filter(name=ADMIN_GROUP_NAME).exists()
+        )
 
     def test_password_reset_request_and_confirm(self):
         user = User.objects.create_user(
@@ -40,7 +80,7 @@ class AuthAndCustomerTests(TestCase):
             password='old-password-123',
             first_name='Reset User',
         )
-        CustomerProfile.objects.create(user=user, phone='0700000001')
+        sync_user_role(user, CustomerProfile.ROLE_CUSTOMER)
 
         response = self.client.post(
             '/api/v1/auth/password-reset/',
@@ -70,14 +110,14 @@ class AuthAndCustomerTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.check_password('BrandNewPassword!99'))
 
-    def test_admin_can_crud_customers_using_is_admin_flag(self):
+    def test_admin_can_crud_customers(self):
         admin_user = User.objects.create_user(
             username='admin@example.com',
             email='admin@example.com',
             password='admin-password-123',
             first_name='Site Admin',
         )
-        CustomerProfile.objects.create(user=admin_user, is_admin=True)
+        sync_user_role(admin_user, CustomerProfile.ROLE_ADMIN)
 
         regular_user = User.objects.create_user(
             username='user@example.com',
@@ -85,14 +125,12 @@ class AuthAndCustomerTests(TestCase):
             password='user-password-123',
             first_name='Regular User',
         )
-        CustomerProfile.objects.create(user=regular_user, is_admin=False)
+        sync_user_role(regular_user, CustomerProfile.ROLE_CUSTOMER)
 
-        # Non-admin cannot access customer management endpoint
         self.client.force_authenticate(user=regular_user)
         forbidden = self.client.get('/api/v1/auth/customers/')
         self.assertEqual(forbidden.status_code, 403)
 
-        # Admin can create, update, list, and delete customers
         self.client.force_authenticate(user=admin_user)
         create_resp = self.client.post(
             '/api/v1/auth/customers/',
@@ -101,22 +139,23 @@ class AuthAndCustomerTests(TestCase):
                 'full_name': 'Managed Customer',
                 'phone': '0799887766',
                 'password': 'ManagedPass!234',
-                'is_admin': False,
+                'role': 'customer',
             },
             format='json',
         )
         self.assertEqual(create_resp.status_code, 201)
         customer_id = create_resp.data['id']
-        self.assertEqual(create_resp.data['full_name'], 'Managed Customer')
+        self.assertFalse(create_resp.data['is_admin'])
 
         update_resp = self.client.patch(
             f'/api/v1/auth/customers/{customer_id}/',
-            {'phone': '0711223344', 'is_admin': True},
+            {'phone': '0711223344', 'role': 'admin'},
             format='json',
         )
         self.assertEqual(update_resp.status_code, 200)
         self.assertEqual(update_resp.data['phone'], '0711223344')
         self.assertTrue(update_resp.data['is_admin'])
+        self.assertEqual(update_resp.data['role'], 'admin')
 
         delete_resp = self.client.delete(
             f'/api/v1/auth/customers/{customer_id}/'

@@ -39,13 +39,26 @@ export const getURLs = () => ({
   quoteDetail: (id) => `${API_BASE_URL}/quotes/${id}/`,
   quoteRespond: (id) => `${API_BASE_URL}/quotes/${id}/respond/`,
 
-  // Website & blog
+  // Payments (M-Pesa #1 + Paystack Card)
+  mpesaStkPush: `${API_BASE_URL}/payments/mpesa/stk-push/`,
+  mpesaStatus: (ref) => `${API_BASE_URL}/payments/mpesa/status/${ref}/`,
+  paystackInitialize: `${API_BASE_URL}/payments/paystack/initialize/`,
+  paystackVerify: (ref) =>
+    `${API_BASE_URL}/payments/paystack/verify/?reference=${encodeURIComponent(ref)}`,
+  paymentTransactions: `${API_BASE_URL}/payments/transactions/`,
+
+  // Website, reviews & blog
   settings: `${API_BASE_URL}/settings/`,
   serviceAreas: `${API_BASE_URL}/service-areas/`,
   testimonials: `${API_BASE_URL}/testimonials/`,
+  reviews: `${API_BASE_URL}/reviews/`,
+  reviewDetail: (id) => `${API_BASE_URL}/reviews/${id}/`,
+  reviewToggleVisibility: (id) =>
+    `${API_BASE_URL}/reviews/${id}/toggle_visibility/`,
   contact: `${API_BASE_URL}/contact/`,
   contactMessages: `${API_BASE_URL}/contact-messages/`,
   blogCategories: `${API_BASE_URL}/blog/categories/`,
+  blogCategoryDetail: (slug) => `${API_BASE_URL}/blog/categories/${slug}/`,
   blogPosts: `${API_BASE_URL}/blog/posts/`,
   blogPostDetail: (slug) => `${API_BASE_URL}/blog/posts/${slug}/`,
 })

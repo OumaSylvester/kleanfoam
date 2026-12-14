@@ -3,7 +3,14 @@ from django.db import models
 
 
 class CustomerProfile(models.Model):
-    """Stores Kleanfoam-specific profile attributes for an auth user."""
+    """Stores Kleanfoam-specific profile, contact, and role metadata."""
+
+    ROLE_CUSTOMER = 'customer'
+    ROLE_ADMIN = 'admin'
+    ROLE_CHOICES = [
+        (ROLE_CUSTOMER, 'Customer'),
+        (ROLE_ADMIN, 'Administrator'),
+    ]
 
     user = models.OneToOneField(
         User,
@@ -11,6 +18,12 @@ class CustomerProfile(models.Model):
         related_name='kleanfoam_profile',
     )
     phone = models.CharField(max_length=30, blank=True)
+    address = models.CharField(max_length=255, blank=True)
+    role = models.CharField(
+        max_length=20,
+        choices=ROLE_CHOICES,
+        default=ROLE_CUSTOMER,
+    )
     is_admin = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

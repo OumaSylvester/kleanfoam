@@ -7,7 +7,7 @@ from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 
 from .models import CustomerProfile
-from .permissions import is_admin_user
+from .permissions import get_user_role, is_admin_user, sync_user_role
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -15,12 +15,21 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     password = serializers.CharField(write_only=True, min_length=8)
     phone = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    address = serializers.CharField(write_only=True, required=False, allow_blank=True)
     full_name = serializers.CharField(write_only=True)
     username = serializers.CharField(required=False, allow_blank=True)
 
     class Meta:
         model = User
-        fields = ('id', 'email', 'username', 'full_name', 'phone', 'password')
+        fields = (
+            'id',
+            'email',
+            'username',
+            'full_name',
+            'phone',
+            'address',
+            'password',
+        )
 
     def validate_email(self, value):
         normalized = value.strip().lower()
@@ -37,6 +46,7 @@ class RegisterSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         full_name = validated_data.pop('full_name').strip()
         phone = validated_data.pop('phone', '').strip()
+        address = validated_data.pop('address', '').strip()
         password = validated_data.pop('password')
         email = validated_data['email'].lower()
         username = (validated_data.get('username') or email).strip().lower()
@@ -46,8 +56,14 @@ class RegisterSerializer(serializers.ModelSerializer):
             email=email,
             password=password,
             first_name=full_name,
+            is_staff=False,
+            is_superuser=False,
         )
-        CustomerProfile.objects.create(user=user, phone=phone, is_admin=False)
+        profile = sync_user_role(user, CustomerProfile.ROLE_CUSTOMER)
+        profile.phone = phone
+        profile.address = address
+        profile.save(update_fields=['phone', 'address'])
+        user.kleanfoam_profile = profile
         return user
 
 
@@ -56,6 +72,8 @@ class MeSerializer(serializers.ModelSerializer):
 
     full_name = serializers.CharField(required=False, allow_blank=True)
     phone = serializers.CharField(required=False, allow_blank=True)
+    address = serializers.CharField(required=False, allow_blank=True)
+    role = serializers.SerializerMethodField()
     is_admin = serializers.SerializerMethodField()
 
     class Meta:
@@ -66,17 +84,23 @@ class MeSerializer(serializers.ModelSerializer):
             'email',
             'full_name',
             'phone',
+            'address',
+            'role',
             'is_admin',
             'date_joined',
         )
-        read_only_fields = ('id', 'username', 'is_admin', 'date_joined')
+        read_only_fields = ('id', 'username', 'role', 'is_admin', 'date_joined')
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data['full_name'] = instance.get_full_name()
         profile = getattr(instance, 'kleanfoam_profile', None)
         data['phone'] = profile.phone if profile else ''
+        data['address'] = profile.address if profile else ''
         return data
+
+    def get_role(self, obj):
+        return get_user_role(obj)
 
     def get_is_admin(self, obj):
         return is_admin_user(obj)
@@ -95,6 +119,7 @@ class MeSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         full_name = validated_data.pop('full_name', None)
         phone = validated_data.pop('phone', None)
+        address = validated_data.pop('address', None)
         email = validated_data.pop('email', None)
 
         if full_name is not None:
@@ -104,10 +129,16 @@ class MeSerializer(serializers.ModelSerializer):
             instance.email = email
         instance.save()
 
-        if phone is not None:
+        if phone is not None or address is not None:
             profile, _ = CustomerProfile.objects.get_or_create(user=instance)
-            profile.phone = phone.strip()
-            profile.save(update_fields=['phone'])
+            updated_fields = []
+            if phone is not None:
+                profile.phone = phone.strip()
+                updated_fields.append('phone')
+            if address is not None:
+                profile.address = address.strip()
+                updated_fields.append('address')
+            profile.save(update_fields=updated_fields)
             instance.kleanfoam_profile = profile
 
         return instance
@@ -118,13 +149,18 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
 
     full_name = serializers.CharField(required=False, allow_blank=True)
     phone = serializers.CharField(required=False, allow_blank=True)
+    address = serializers.CharField(required=False, allow_blank=True)
     password = serializers.CharField(
         write_only=True,
         required=False,
         allow_blank=True,
         min_length=8,
     )
-    is_admin = serializers.BooleanField(default=False)
+    role = serializers.ChoiceField(
+        choices=CustomerProfile.ROLE_CHOICES,
+        required=False,
+    )
+    is_admin = serializers.BooleanField(required=False)
     username = serializers.CharField(required=False, allow_blank=True)
 
     class Meta:
@@ -135,7 +171,9 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
             'email',
             'full_name',
             'phone',
+            'address',
             'password',
+            'role',
             'is_admin',
             'is_active',
             'date_joined',
@@ -147,6 +185,8 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
         data['full_name'] = instance.get_full_name()
         profile = getattr(instance, 'kleanfoam_profile', None)
         data['phone'] = profile.phone if profile else ''
+        data['address'] = profile.address if profile else ''
+        data['role'] = get_user_role(instance)
         data['is_admin'] = is_admin_user(instance)
         return data
 
@@ -172,10 +212,27 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
             validate_password(attrs['password'], self.instance)
         return attrs
 
+    def _resolve_target_role(self, validated_data, default_role):
+        role = validated_data.pop('role', None)
+        is_admin_flag = validated_data.pop('is_admin', None)
+        if role is not None:
+            return role
+        if is_admin_flag is not None:
+            return (
+                CustomerProfile.ROLE_ADMIN
+                if is_admin_flag
+                else CustomerProfile.ROLE_CUSTOMER
+            )
+        return default_role
+
     def create(self, validated_data):
         full_name = validated_data.pop('full_name', '').strip()
         phone = validated_data.pop('phone', '').strip()
-        is_admin = bool(validated_data.pop('is_admin', False))
+        address = validated_data.pop('address', '').strip()
+        target_role = self._resolve_target_role(
+            validated_data,
+            CustomerProfile.ROLE_CUSTOMER,
+        )
         password = validated_data.pop('password')
         email = validated_data['email'].lower()
         username = (validated_data.get('username') or email).strip().lower()
@@ -186,20 +243,22 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
             email=email,
             password=password,
             first_name=full_name,
-            is_staff=is_admin,
+            is_staff=(target_role == CustomerProfile.ROLE_ADMIN),
             is_active=is_active,
         )
-        CustomerProfile.objects.create(
-            user=user,
-            phone=phone,
-            is_admin=is_admin,
-        )
+        profile = sync_user_role(user, target_role)
+        profile.phone = phone
+        profile.address = address
+        profile.save(update_fields=['phone', 'address'])
+        user.kleanfoam_profile = profile
         return user
 
     def update(self, instance, validated_data):
         full_name = validated_data.pop('full_name', None)
         phone = validated_data.pop('phone', None)
-        is_admin = validated_data.pop('is_admin', None)
+        address = validated_data.pop('address', None)
+        current_role = get_user_role(instance)
+        target_role = self._resolve_target_role(validated_data, current_role)
         password = validated_data.pop('password', None)
 
         if 'email' in validated_data:
@@ -211,20 +270,18 @@ class CustomerAdminSerializer(serializers.ModelSerializer):
         if full_name is not None:
             instance.first_name = full_name.strip()
             instance.last_name = ''
-        if is_admin is not None:
-            instance.is_staff = bool(is_admin)
         if password:
             instance.set_password(password)
         instance.save()
 
-        profile, _ = CustomerProfile.objects.get_or_create(user=instance)
+        profile = sync_user_role(instance, target_role)
         updated_fields = []
         if phone is not None:
             profile.phone = phone.strip()
             updated_fields.append('phone')
-        if is_admin is not None:
-            profile.is_admin = bool(is_admin)
-            updated_fields.append('is_admin')
+        if address is not None:
+            profile.address = address.strip()
+            updated_fields.append('address')
         if updated_fields:
             profile.save(update_fields=updated_fields)
         instance.kleanfoam_profile = profile
@@ -296,7 +353,14 @@ if settings.HAS_JWT:
     from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
     class KleanfoamTokenObtainPairSerializer(TokenObtainPairSerializer):
-        """JWT serializer supporting case-insensitive email login and user metadata."""
+        """JWT serializer supporting email login, role claims, and user details."""
+
+        @classmethod
+        def get_token(cls, user):
+            token = super().get_token(user)
+            token['role'] = get_user_role(user)
+            token['is_admin'] = is_admin_user(user)
+            return token
 
         def validate(self, attrs):
             username_field = self.username_field

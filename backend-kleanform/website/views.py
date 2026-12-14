@@ -1,21 +1,24 @@
 from django.http import HttpResponse
 from django.utils.html import escape
 from rest_framework import generics, permissions, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from auth.permissions import IsAdminUser, is_admin_user
 from blog.models import BlogPost
-from booking.models import Service
+from services.models import Service
 from .models import (
     BusinessSettings,
     ContactMessage,
+    Review,
     ServiceArea,
     Testimonial,
 )
 from .serializers import (
     BusinessSettingsSerializer,
     ContactMessageSerializer,
+    ReviewSerializer,
     ServiceAreaSerializer,
     TestimonialSerializer,
 )
@@ -36,7 +39,11 @@ class BusinessSettingsView(APIView):
         return Response(
             {
                 'company_name': 'Kleanfoam Group',
-                'descriptor': 'Cleaning · Laundry · Auto Care',
+                'descriptor': (
+                    'Laundry · Residential & Office Cleaning · '
+                    'Car Wash & Detailing'
+                ),
+                'tagline': 'A Higher Standard of Care',
             }
         )
 
@@ -83,6 +90,60 @@ class TestimonialViewSet(viewsets.ModelViewSet):
         if self.action in ('list', 'retrieve'):
             return [permissions.AllowAny()]
         return [IsAdminUser()]
+
+
+class ReviewViewSet(viewsets.ModelViewSet):
+    """Client reviews rated out of 5 with admin visibility toggle."""
+
+    serializer_class = ReviewSerializer
+    search_fields = ('customer_name', 'service_name', 'comment')
+    filterset_fields = ('rating', 'show_to_customers')
+
+    def get_queryset(self):
+        queryset = Review.objects.select_related('service', 'customer')
+        if is_admin_user(self.request.user):
+            return queryset
+        return queryset.filter(show_to_customers=True)
+
+    def get_permissions(self):
+        if self.action in ('list', 'retrieve'):
+            return [permissions.AllowAny()]
+        if self.action == 'create':
+            return [permissions.IsAuthenticated()]
+        return [IsAdminUser()]
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        is_admin = is_admin_user(user)
+        show_to_customers = (
+            bool(serializer.validated_data.get('show_to_customers', False))
+            if is_admin
+            else False
+        )
+        customer_name = (
+            serializer.validated_data.get('customer_name')
+            or user.get_full_name()
+            or user.username
+        )
+        serializer.save(
+            customer=user if not is_admin else None,
+            customer_name=customer_name,
+            show_to_customers=show_to_customers,
+        )
+
+    @action(
+        detail=True,
+        methods=['post'],
+        permission_classes=[IsAdminUser],
+    )
+    def toggle_visibility(self, request, pk=None):
+        review = self.get_object()
+        if 'show_to_customers' in request.data:
+            review.show_to_customers = bool(request.data.get('show_to_customers'))
+        else:
+            review.show_to_customers = not review.show_to_customers
+        review.save(update_fields=['show_to_customers'])
+        return Response(self.get_serializer(review).data)
 
 
 class ContactMessageView(generics.CreateAPIView):

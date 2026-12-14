@@ -1,82 +1,165 @@
-/* use routes in this APP.jsx instead of this code then move the code to their componments and import the components here
-Also for base url and endpoints, import them from utils/urls.js
-*/
+import { useEffect } from 'react'
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom'
 
-import { useEffect, useMemo, useState } from 'react'
-// import Footer from './components/common/footer'
 import './App.css'
+import { AdminReviews } from './components/admin/AdminReviews'
+import { CustomerList } from './components/auth/customers/customerList'
+import { Login } from './components/auth/login'
+import { PasswordReset } from './components/auth/passwordReset'
+import { Signup } from './components/auth/signup'
+import { AdminBlogs, BlogDetail, BlogList } from './components/blog'
+import { CustomerDashboard } from './components/booking'
+import { BookingForm } from './components/booking/bookingform'
+import { AdminBookings } from './components/booking/bookingLists'
+import { Footer } from './components/common/footer'
+import { Header } from './components/common/header'
+import { RequireAdmin, RequireAuth } from './components/common/RouteGuards'
+import { ServiceDetail, Services } from './components/services'
+import { ServicesList } from './components/services/servicesList'
+import { Home, NotFound, ServiceAreas } from './components/website'
+import { About } from './components/website/about'
+import { ContactUs } from './components/website/contactUs'
+import { AppProvider } from './context/AppContext'
+import { useApp } from './context/useApp'
 
-const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1'
-const media = (url) => url?.startsWith('http') ? url : url ? `http://127.0.0.1:8000${url}` : ''
-async function api(path, options = {}) {
-  const send = (token) => fetch(`${API}${path}`, { ...options, headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } })
-  let token = localStorage.getItem('kf_access')
-  let response = await send(token)
-  if (response.status === 401 && localStorage.getItem('kf_refresh') && !path.includes('/auth/token')) {
-    const refreshed = await fetch(`${API}/auth/token/refresh/`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh: localStorage.getItem('kf_refresh') }) }).catch(() => null)
-    if (refreshed?.ok) { const tokens = await refreshed.json(); token = tokens.access; localStorage.setItem('kf_access', token); response = await send(token) }
-    else { localStorage.removeItem('kf_access'); localStorage.removeItem('kf_refresh') }
-  }
-  const data = response.status === 204 ? null : await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.detail || Object.values(data).flat().join(' ') || 'Something went wrong. Please try again.')
-  return data
+function AppLayout() {
+  const { pathname } = useLocation()
+  const { notice, error, clearAlerts, whatsapp } = useApp()
+  const isAdminRoute = pathname.startsWith('/admin')
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    clearAlerts()
+  }, [pathname, clearAlerts])
+
+  return (
+    <>
+      {!isAdminRoute && <Header />}
+
+      {(notice || error) && (
+        <div
+          className={error ? 'alert error' : 'alert'}
+          role={error ? 'alert' : 'status'}
+        >
+          <span>{notice || error}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={clearAlerts}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/services" element={<Services />} />
+        <Route path="/services/:slug" element={<ServiceDetail />} />
+        <Route path="/book" element={<BookingForm />} />
+        <Route path="/request-quote" element={<BookingForm quote />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/contact" element={<ContactUs />} />
+        <Route path="/service-areas" element={<ServiceAreas />} />
+        <Route path="/blog" element={<BlogList />} />
+        <Route path="/blog/:slug" element={<BlogDetail />} />
+
+        <Route path="/account/login" element={<Login />} />
+        <Route path="/account/register" element={<Signup />} />
+        <Route path="/account/forgot-password" element={<PasswordReset />} />
+        <Route path="/account/reset-password" element={<PasswordReset />} />
+        <Route
+          path="/account/dashboard"
+          element={
+            <RequireAuth>
+              <CustomerDashboard />
+            </RequireAuth>
+          }
+        />
+
+        <Route
+          path="/admin"
+          element={
+            <RequireAdmin>
+              <Navigate to="/admin/bookings" replace />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/bookings"
+          element={
+            <RequireAdmin>
+              <AdminBookings />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/customers"
+          element={
+            <RequireAdmin>
+              <CustomerList />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/services"
+          element={
+            <RequireAdmin>
+              <ServicesList />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/blogs"
+          element={
+            <RequireAdmin>
+              <AdminBlogs />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/reviews"
+          element={
+            <RequireAdmin>
+              <AdminReviews />
+            </RequireAdmin>
+          }
+        />
+
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+
+      {!isAdminRoute && <Footer />}
+
+      {!isAdminRoute && whatsapp && (
+        <a
+          className="whatsapp-float"
+          href={whatsapp}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Chat with Kleanfoam on WhatsApp"
+        >
+          ✆
+        </a>
+      )}
+    </>
+  )
 }
 
 function App() {
-  const formatKES = (amount) => new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 }).format(amount)
-  const [path, setPath] = useState(window.location.pathname)
-  const [services, setServices] = useState([])
-  const [categories, setCategories] = useState([])
-  const [settings, setSettings] = useState({ company_name: 'Kleanfoam Group', descriptor: 'Cleaning · Laundry · Auto Care' })
-  const [posts, setPosts] = useState([])
-  const [areas, setAreas] = useState([])
-  const [user, setUser] = useState(null)
-  const [menu, setMenu] = useState(false)
-  const [notice, setNotice] = useState('')
-  const [error, setError] = useState('')
-  const navigate = (to) => { window.history.pushState({}, '', to); setPath(new URL(to, window.location.origin).pathname); setMenu(false); window.scrollTo(0, 0); setNotice(''); setError('') }
-  useEffect(() => { const pop = () => setPath(window.location.pathname); window.addEventListener('popstate', pop); return () => window.removeEventListener('popstate', pop) }, [])
-  useEffect(() => { const page = path === '/' ? 'Cleaning · Laundry · Auto Care' : path.split('/').filter(Boolean).join(' · ').replaceAll('-', ' '); document.title = `${page.charAt(0).toUpperCase()}${page.slice(1)} | Kleanfoam Group` }, [path])
-  useEffect(() => {
-    api('/services/').then(d => setServices(d.results || d)).catch(() => {})
-    api('/categories/').then(d => setCategories(d.results || d)).catch(() => {})
-    api('/settings/').then(setSettings).catch(() => {})
-    api('/blog/posts/').then(d => setPosts(d.results || d)).catch(() => {})
-    api('/service-areas/').then(d => setAreas(d.results || d)).catch(() => {})
-    if (localStorage.getItem('kf_access')) api('/auth/me/').then(setUser).catch(() => { localStorage.removeItem('kf_access'); localStorage.removeItem('kf_refresh') })
-  }, [])
-  const go = (to) => (e) => { e?.preventDefault?.(); navigate(to) }
-  const whatsapp = settings.whatsapp_number ? `https://wa.me/${settings.whatsapp_number.replace(/\D/g, '')}` : ''
-  const grouped = useMemo(() => categories.map(c => ({ ...c, items: services.filter(s => s.category === c.id) })), [categories, services])
-  const flash = (message, isError = false) => { setNotice(isError ? '' : message); setError(isError ? message : ''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-
-  const Header = () => <header className="header"><a className="brand" href="/" onClick={go('/')}><span className="brand-mark">K</span><span><b>KLEANFOAM</b><small>GROUP · CLEANING · LAUNDRY · AUTO CARE</small></span></a><button className="menu-toggle" onClick={() => setMenu(!menu)} aria-label="Toggle navigation">☰</button><nav className={menu ? 'nav open' : 'nav'}><a href="/services" onClick={go('/services')}>Services</a><a href="/about" onClick={go('/about')}>About</a><a href="/service-areas" onClick={go('/service-areas')}>Service areas</a><a href="/blog" onClick={go('/blog')}>Journal</a><a href="/contact" onClick={go('/contact')}>Contact</a><a href="/account/login" onClick={go('/account/login')}>{user ? 'My account' : 'Log in'}</a><a className="nav-cta" href="/book" onClick={go('/book')}>Book a service <span>↗</span></a></nav></header>
-  const Footer = () => <footer className="footer"><div className="footer-main"><div><a className="brand footer-brand" href="/" onClick={go('/')}><span className="brand-mark">K</span><span><b>KLEANFOAM</b><small>GROUP · CLEANING · LAUNDRY · AUTO CARE</small></span></a><p>Thoughtful care for the spaces, fabrics and vehicles that matter to you.</p></div><div><b>Explore</b><a href="/services" onClick={go('/services')}>Our services</a><a href="/about" onClick={go('/about')}>About us</a><a href="/blog" onClick={go('/blog')}>Journal</a></div><div><b>Get in touch</b>{settings.phone && <a href={`tel:${settings.phone}`}>{settings.phone}</a>}{settings.email && <a href={`mailto:${settings.email}`}>{settings.email}</a>}{settings.address && <span>{settings.address}</span>}{whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer">WhatsApp us ↗</a>}</div><div><b>Customer care</b><a href="/book" onClick={go('/book')}>Book a service</a><a href="/request-quote" onClick={go('/request-quote')}>Request a quote</a><a href="/account/login" onClick={go('/account/login')}>Customer account</a></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} Kleanfoam Group. All rights reserved.</span><span>{settings.descriptor}</span></div></footer>
-  const Button = ({to='/book', children='Book a service', secondary=false}) => <a className={secondary ? 'button button-outline' : 'button'} href={to} onClick={go(to)}>{children} <span>↗</span></a>
-  const ServiceCard = ({s}) => <article className="service-card">{s.image ? <img src={media(s.image)} alt={s.name} loading="lazy"/> : <div className="service-placeholder"><span>✳</span></div>}<div className="service-card-body"><small>{s.category_name || 'KLEANFOAM SERVICE'}</small><h3>{s.name}</h3><p>{s.summary}</p>{s.price_mode==='starting' && s.starting_price ? <p className="service-price">From {formatKES(s.starting_price)}</p> : <p className="service-price">Request a quote</p>}<div className="service-card-foot"><a href={`/services/${s.slug}`} onClick={go(`/services/${s.slug}`)}>Explore service ↗</a><a href={`/book?service=${s.slug}`} onClick={go(`/book?service=${s.slug}`)}>Book</a></div></div></article>
-  const Home = () => <><section className="hero"><div className="hero-copy"><div className="eyebrow"><i/> CARE FOR EVERY CORNER OF LIFE</div><h1>Your space deserves<br/><em>a fresh start.</em></h1><p>From beautifully cared-for homes and fresh laundry to professionally detailed vehicles, discover reliable cleaning and care solutions designed around your needs.</p><div className="hero-actions"><Button to="/request-quote">Request a free quote</Button><Button to="/services" secondary>Explore our services</Button></div><div className="hero-proof"><span>01 <b>Cleaning</b></span><span>02 <b>Laundry</b></span><span>03 <b>Auto care</b></span></div></div><div className="hero-visual"><img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1300&q=85" alt="Bright, carefully maintained modern living space"/><div className="image-note"><span>THE KLEANFOAM APPROACH</span><b>Care in every detail.</b></div><div className="round-stamp">CLEAN<br/>LIVING<br/>STARTS<br/>HERE</div></div></section><section className="intro-section"><div className="section-kicker">01 / WHAT WE DO</div><div><h2>One trusted team.<br/><em>Three ways to care.</em></h2><p>Whether it’s your home, your wardrobe or your vehicle, Kleanfoam brings practical expertise and thoughtful service to the things you rely on every day.</p></div></section><section className="category-grid">{grouped.map((c,i)=><a className="category-tile" href="/services" onClick={go('/services')} key={c.id}><span>0{i+1} / DIVISION</span><h3>{c.name}</h3><p>{c.description}</p><b>Discover services ↗</b></a>)}{categories.length===0 && <><div className="category-tile"><span>01 / DIVISION</span><h3>Cleaning</h3><p>Residential, commercial and specialist cleaning for the spaces you live and work in.</p><b>Discover services ↗</b></div><div className="category-tile"><span>02 / DIVISION</span><h3>Laundry</h3><p>Fabric care designed to make everyday routines feel lighter.</p><b>Discover services ↗</b></div><div className="category-tile"><span>03 / DIVISION</span><h3>Auto care</h3><p>Interior and exterior vehicle care with attention to the details.</p><b>Discover services ↗</b></div></>}</section><section className="feature-section"><div className="feature-photo"><img src="https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1000&q=85" alt="Professional cleaner carefully working in a home" loading="lazy"/></div><div className="feature-copy"><div className="section-kicker">02 / THE DIFFERENCE</div><h2>More than clean.<br/><em>Considered care.</em></h2><p>Good service is about more than the final result. It is about listening carefully, understanding what matters to you and treating your space and belongings with respect.</p><ul><li><b>01</b><span><strong>Clear communication</strong><small>Know what to expect at every step.</small></span></li><li><b>02</b><span><strong>Solutions that fit</strong><small>Services shaped around your needs.</small></span></li><li><b>03</b><span><strong>Attention to detail</strong><small>A thoughtful approach from start to finish.</small></span></li></ul><Button to="/about" secondary>Get to know us</Button></div></section><section className="popular-section"><div className="section-heading"><div><div className="section-kicker">03 / OUR SERVICES</div><h2>Find the right care<br/><em>for what matters.</em></h2></div><Button to="/services" secondary>View all services</Button></div><div className="service-grid">{services.slice(0,3).map(s=><ServiceCard s={s} key={s.id}/>)}</div>{services.length===0 && <p className="muted">Services are being added. Please check back soon or contact our team.</p>}</section><section className="process-section"><div className="section-kicker">04 / HOW IT WORKS</div><h2>Simple from the <em>first step.</em></h2><div className="process-grid"><div><b>01</b><h3>Tell us what you need</h3><p>Choose a service and share a few details about your space, fabric or vehicle.</p></div><div><b>02</b><h3>We review your request</h3><p>Our team reviews the details and gets in touch to confirm the next steps.</p></div><div><b>03</b><h3>Enjoy thoughtful care</h3><p>Once your booking is approved and scheduled, we take care of the rest.</p></div></div><p className="process-note">Submitting a booking request does not confirm an appointment. Our team will contact you after reviewing it.</p></section><section className="areas-strip"><div><div className="section-kicker">05 / WHERE WE WORK</div><h2>Care that comes<br/><em>closer to you.</em></h2><p>Explore our current service coverage and ask us about availability in your area.</p><Button to="/service-areas" secondary>Explore service areas</Button></div><div className="areas-list">{areas.length ? areas.slice(0,6).map(a=><span key={a.id}>{a.name} <b>↗</b></span>) : <span>Coverage areas will be published here.</span>}</div></section><section className="journal-section"><div className="section-heading"><div><div className="section-kicker">06 / THE JOURNAL</div><h2>Ideas for better <em>everyday care.</em></h2></div><Button to="/blog" secondary>Visit the journal</Button></div><div className="blog-grid">{posts.slice(0,3).map(p=><a className="blog-card" href={`/blog/${p.slug}`} onClick={go(`/blog/${p.slug}`)} key={p.id}><div className="blog-image">{p.featured_image && <img src={media(p.featured_image)} alt="" loading="lazy"/>}</div><small>{p.category_name || 'KLEANFOAM JOURNAL'}</small><h3>{p.title}</h3><p>{p.excerpt}</p><b>Read article ↗</b></a>)}</div></section><section className="closing-cta"><div className="section-kicker">LET’S GET STARTED</div><h2>A fresher feeling<br/><em>starts with a conversation.</em></h2><p>Tell us what you have in mind. We’ll help you find the right service.</p><Button to="/request-quote">Request a free quote</Button></section></>
-
-  const Services = () => <main className="page-main"><div className="page-hero"><div className="section-kicker">OUR SERVICES / 01</div><h1>Thoughtful care,<br/><em>across every detail.</em></h1><p>Explore cleaning, laundry and automotive care services, with options designed for homes, businesses and vehicle owners.</p></div>{grouped.map(g=><section className="service-group" key={g.id}><div className="section-heading"><div><div className="section-kicker">SERVICE DIVISION</div><h2>{g.name}</h2><p>{g.description}</p></div></div><div className="service-grid">{g.items.map(s=><ServiceCard s={s} key={s.id}/>)}</div></section>)}{services.length===0 && <div className="empty-state">Our service catalogue is being configured. Contact us to discuss what you need.</div>}</main>
-  const BookingForm = ({quote=false}) => { const [form,setForm]=useState({customer_name:'',name:'',email:'',phone:'',service_slug:new URLSearchParams(window.location.search).get('service')||'',service_slugs:[],location:'',preferred_date:'',preferred_time:'',property_type:'',customer_type:'individual',details:'',project_details:''}); const [busy,setBusy]=useState(false); const [done,setDone]=useState(null); const change=e=>setForm({...form,[e.target.name]:e.target.value}); const submit=async e=>{e.preventDefault();setBusy(true);try{const payload=quote?{name:form.name,email:form.email,phone:form.phone,customer_type:form.customer_type,service_slugs:form.service_slugs,location:form.location,project_details:form.project_details,preferred_date:form.preferred_date||null}:{customer_name:form.customer_name,email:form.email,phone:form.phone,service_slug:form.service_slug,location:form.location,preferred_date:form.preferred_date||null,preferred_time:form.preferred_time,property_type:form.property_type,details:form.details};const d=await api(quote?'/quotes/':'/bookings/',{method:'POST',body:JSON.stringify(payload)});setDone(d.reference)}catch(err){flash(err.message,true)}finally{setBusy(false)}};return <main className="form-page"><div className="form-intro"><div className="section-kicker">{quote?'REQUEST A QUOTE':'BOOKING REQUEST'} / KLEANFOAM GROUP</div><h1>{quote?'Let’s understand your project.':'Let’s find the right care.'}</h1><p>{quote?'Share a few details and our team will review your requirements and prepare the next steps.':'Tell us what you need and when. Our team will review your request and contact you to confirm availability.'}</p><div className="form-aside"><b>Good to know</b><p>Your request is not an appointment confirmation. A member of our team will contact you after reviewing the details.</p></div></div><div className="form-panel">{done?<div className="success-state"><div className="success-icon">✓</div><div className="section-kicker">REQUEST RECEIVED</div><h2>Thank you. We have your request.</h2><p>Your reference is:</p><strong className="reference">{done}</strong><p>Our team will review your details and contact you using the information provided.</p>{whatsapp && <a className="button button-outline" href={`${whatsapp}?text=${encodeURIComponent(`Hello Kleanfoam, I submitted request ${done} for ${quote ? form.service_slugs.join(', ') : form.service_slug}. Please let me know the next steps.`)}`} target="_blank" rel="noreferrer">Continue on WhatsApp ↗</a>}<Button to="/">Return home</Button></div>:<form onSubmit={submit}><div className="form-row"><label>{quote?'Full name':'Your name'}<input required name={quote?'name':'customer_name'} value={quote?form.name:form.customer_name} onChange={change} autoComplete="name"/></label><label>Email address<input required type="email" name="email" value={form.email} onChange={change} autoComplete="email"/></label></div><div className="form-row"><label>Phone number<input required name="phone" value={form.phone} onChange={change} autoComplete="tel" placeholder="e.g. 07…"/></label>{quote?<label>Customer type<select name="customer_type" value={form.customer_type} onChange={change}><option value="individual">Individual</option><option value="business">Business</option></select></label>:<label>Property / vehicle type<input name="property_type" value={form.property_type} onChange={change} placeholder="e.g. Apartment, office, SUV"/></label>}</div><label>{quote?'Services required (select all that apply)':'Service required'}<select required name={quote?'service_slugs':'service_slug'} multiple={quote} value={quote?form.service_slugs:form.service_slug} onChange={e=>setForm({...form,[quote?'service_slugs':'service_slug']:quote?Array.from(e.target.selectedOptions,option=>option.value):e.target.value})}><option value="" disabled>{quote?'Choose one or more services':'Choose a service'}</option>{services.map(s=><option key={s.id} value={s.slug}>{s.name}</option>)}</select></label><label>Location / area<input required name="location" value={form.location} onChange={change} placeholder="Where is the service required?"/></label><div className="form-row"><label>Preferred date<input type="date" name="preferred_date" value={form.preferred_date} onChange={change} min={new Date().toISOString().slice(0,10)}/></label>{!quote&&<label>Preferred time<select name="preferred_time" value={form.preferred_time} onChange={change}><option value="">Flexible</option><option>Morning</option><option>Afternoon</option><option>Evening</option></select></label>}</div><label>{quote?'Project description':'Additional details'}<textarea required name={quote?'project_details':'details'} rows="5" value={quote?form.project_details:form.details} onChange={change} placeholder="Tell us a little more about what you need…"/></label><button className="button submit-button" disabled={busy}>{busy?'Sending request…':quote?'Send quote request':'Submit booking request'} <span>↗</span></button><small className="privacy-note">Your information is used to respond to this request. Please do not include payment details.</small></form>}</div></main> }
-  const Auth = ({register=false}) => { const [form,setForm]=useState({full_name:'',email:'',username:'',phone:'',password:''});const [busy,setBusy]=useState(false);const change=e=>setForm({...form,[e.target.name]:e.target.value});const submit=async e=>{e.preventDefault();setBusy(true);try{if(register){await api('/auth/register/',{method:'POST',body:JSON.stringify({...form,username:form.email})})}const tokens=await api('/auth/token/',{method:'POST',body:JSON.stringify({username:form.email,password:form.password})});localStorage.setItem('kf_access',tokens.access);localStorage.setItem('kf_refresh',tokens.refresh);const me=await api('/auth/me/');setUser(me);navigate('/account/dashboard')}catch(err){flash(err.message,true)}finally{setBusy(false)}};return <main className="auth-wrap"><div className="auth-copy"><div className="section-kicker">KLEANFOAM CUSTOMER ACCOUNT</div><h1>{register?'A better way to manage your care.':'Welcome back.'}</h1><p>{register?'Create an account to keep your bookings and quotation requests together.':'Sign in to follow your requests, review updates and manage your details.'}</p></div><form className="auth-card" onSubmit={submit}><h2>{register?'Create your account':'Sign in'}</h2>{register&&<label>Full name<input required name="full_name" value={form.full_name} onChange={change}/></label>}<label>Email address<input required type="email" name="email" value={form.email} onChange={change}/></label>{register&&<label>Phone number<input name="phone" value={form.phone} onChange={change}/></label>}<label>Password<input required type="password" minLength="8" name="password" value={form.password} onChange={change}/></label><button className="button submit-button" disabled={busy}>{busy?'Please wait…':register?'Create account':'Sign in'} ↗</button><p>{register?'Already registered? ':'New to Kleanfoam? '}<a href={register?'/account/login':'/account/register'} onClick={go(register?'/account/login':'/account/register')}>{register?'Sign in':'Create an account'}</a></p></form></main> }
-  const Dashboard = () => { const [bookings,setBookings]=useState([]);const [quotes,setQuotes]=useState([]);useEffect(()=>{api('/bookings/').then(d=>setBookings(d.results||d)).catch(()=>{});api('/quotes/').then(d=>setQuotes(d.results||d)).catch(()=>{})},[]);return <main className="dashboard page-main"><div className="section-kicker">CUSTOMER PORTAL</div><h1>Hello{user?.full_name?`, ${user.full_name.split(' ')[0]}`:''}.</h1><p>Here’s an overview of your Kleanfoam requests.</p><div className="dashboard-actions"><Button to="/book">Book a service</Button><Button to="/request-quote" secondary>Request a quote</Button><button className="text-button" onClick={()=>{localStorage.clear();setUser(null);navigate('/')}}>Sign out ↗</button></div><div className="dashboard-columns"><section><div className="section-heading"><h2>Your bookings</h2><span>{bookings.length} total</span></div>{bookings.length?bookings.map(b=><article className="request-row" key={b.id}><div><small>{b.reference}</small><h3>{b.service_name}</h3><p>{b.location} · {b.preferred_date||'Date to be confirmed'}</p></div><span className={`status status-${b.status}`}>{b.status_label||b.status}</span></article>):<div className="empty-state">No bookings yet. Your submitted requests will appear here.</div>}</section><section><div className="section-heading"><h2>Your quotations</h2><span>{quotes.length} total</span></div>{quotes.length?quotes.map(q=><article className="request-row" key={q.id}><div><small>{q.reference}</small><h3>Quote request</h3><p>{q.location} · {new Date(q.created_at).toLocaleDateString()}</p></div><span className="status">{q.status}</span></article>):<div className="empty-state">No quotation requests yet.</div>}</section></div></main> }
-  const ContentPage = ({title,children}) => <main className="page-main"><div className="page-hero"><div className="section-kicker">KLEANFOAM GROUP</div><h1>{title}</h1>{children}</div></main>
-  let content
-  if(path==='/') content=<Home/>
-  else if(path==='/services') content=<Services/>
-  else if(path==='/book') content=<BookingForm/>
-  else if(path==='/request-quote') content=<BookingForm quote/>
-  else if(path==='/account/login') content=<Auth/>
-  else if(path==='/account/register') content=<Auth register/>
-  else if(path==='/account/dashboard') content=user?<Dashboard/>:<Auth/>
-  else if(path==='/about') content=<ContentPage title={<>Care built around <em>your everyday.</em></>}><p>Kleanfoam Group brings together cleaning, laundry and automotive care for people and businesses looking for a considered, dependable service partner. Our approach is simple: understand what you need, communicate clearly and treat every job with care.</p><Button to="/request-quote"/></ContentPage>
-  else if(path==='/contact') content=<ContentPage title={<>Let’s talk about <em>what you need.</em></>}><p>Reach our team using the contact details configured by Kleanfoam. You can also send a message through the form below.</p><ContactForm/><div className="contact-details">{settings.phone&&<p>Phone: <a href={`tel:${settings.phone}`}>{settings.phone}</a></p>}{settings.email&&<p>Email: <a href={`mailto:${settings.email}`}>{settings.email}</a></p>}{whatsapp&&<p><a href={whatsapp} target="_blank" rel="noreferrer">Continue on WhatsApp ↗</a></p>}</div></ContentPage>
-  else if(path==='/service-areas') content=<ContentPage title={<>Service areas, <em>made clear.</em></>}><p>Our active service coverage is listed below. If your location is not shown, contact us to ask about availability.</p><div className="area-cards">{areas.map(a=><article key={a.id}><h3>{a.name}</h3><p>{a.description}</p></article>)}</div></ContentPage>
-  else if(path==='/blog') content=<ContentPage title={<>The Kleanfoam <em>journal.</em></>}><p>Practical ideas and useful perspectives on cleaning, fabric care, laundry and looking after your vehicle.</p><div className="blog-grid">{posts.map(p=><a className="blog-card" key={p.id} href={`/blog/${p.slug}`} onClick={go(`/blog/${p.slug}`)}><small>{p.category_name}</small><h3>{p.title}</h3><p>{p.excerpt}</p><b>Read article ↗</b></a>)}</div></ContentPage>
-  else if(path.startsWith('/services/')) {const s=services.find(x=>x.slug===path.split('/')[2]);content=s?<ContentPage title={<>{s.name} <em>by Kleanfoam.</em></>}><p>{s.description||s.summary}</p>{s.benefits?.length>0&&<ul className="benefit-list">{s.benefits.map((b,i)=><li key={i}>{b}</li>)}</ul>}<div className="detail-actions"><Button to={`/book?service=${s.slug}`}>Book this service</Button><Button to="/request-quote" secondary>Request a quote</Button></div></ContentPage>:<ContentPage title="Service details"><p>This service may have moved or is not currently available.</p><Button to="/services" secondary>Browse services</Button></ContentPage> }
-  else if(path.startsWith('/blog/')) {const p=posts.find(x=>x.slug===path.split('/')[2]);content=p?<ContentPage title={<>{p.title}</>}><p>{p.excerpt}</p><article className="article-content"><p>{p.content}</p></article></ContentPage>:<ContentPage title="Article not found"><Button to="/blog" secondary>Back to journal</Button></ContentPage>}
-  else content=<ContentPage title="Page not found"><p>The page you are looking for is not available.</p><Button to="/" secondary>Return home</Button></ContentPage>
-  function ContactForm(){const [f,setF]=useState({name:'',email:'',phone:'',subject:'',message:''});const [sent,setSent]=useState(false);return sent?<p className="success-inline">Thank you. Your message has been received.</p>:<form className="contact-form" onSubmit={async e=>{e.preventDefault();try{await api('/contact/',{method:'POST',body:JSON.stringify(f)});setSent(true)}catch(err){flash(err.message,true)}}}>{['name','email','phone','subject','message'].map(k=><label key={k}>{k==='name'?'Your name':k==='email'?'Email address':k==='phone'?'Phone number':k==='subject'?'Subject':'Message'}{k==='message'?<textarea required rows="4" value={f[k]} onChange={e=>setF({...f,[k]:e.target.value})}/>:<input required={k!=='phone'} type={k==='email'?'email':'text'} value={f[k]} onChange={e=>setF({...f,[k]:e.target.value})}/>}</label>)}<button className="button">Send message ↗</button></form>}
-  return <><Header/>{(notice||error)&&<div className={error?'alert error':'alert'}>{notice||error}<button onClick={()=>{setNotice('');setError('')}}>×</button></div>}{content}<Footer/>{whatsapp&&<a className="whatsapp-float" href={whatsapp} target="_blank" rel="noreferrer" aria-label="Chat with Kleanfoam on WhatsApp">✆</a>}</>
+  return (
+    <BrowserRouter>
+      <AppProvider>
+        <AppLayout />
+      </AppProvider>
+    </BrowserRouter>
+  )
 }
+
 export default App

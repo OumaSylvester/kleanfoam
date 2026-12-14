@@ -2,13 +2,15 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
+from django.db.models import Q
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from rest_framework import generics, permissions, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .permissions import IsAdminUser
+from .models import CustomerProfile
+from .permissions import ADMIN_GROUP_NAME, IsAdminUser
 from .serializers import (
     ChangePasswordSerializer,
     CustomerAdminSerializer,
@@ -141,31 +143,65 @@ class CustomerViewSet(viewsets.ModelViewSet):
         'first_name',
         'last_name',
         'kleanfoam_profile__phone',
+        'kleanfoam_profile__address',
     )
     ordering_fields = ('id', 'date_joined', 'email', 'first_name')
     ordering = ('-date_joined',)
 
     def get_queryset(self):
-        queryset = User.objects.select_related('kleanfoam_profile').order_by(
-            '-date_joined'
+        queryset = (
+            User.objects.select_related('kleanfoam_profile')
+            .prefetch_related('groups')
+            .order_by('-date_joined')
         )
+        role_param = self.request.query_params.get('role')
         is_admin_param = self.request.query_params.get('is_admin')
-        if is_admin_param in ('true', 'false'):
+
+        want_admin = None
+        if role_param in (CustomerProfile.ROLE_ADMIN, CustomerProfile.ROLE_CUSTOMER):
+            want_admin = role_param == CustomerProfile.ROLE_ADMIN
+        elif is_admin_param in ('true', 'false'):
             want_admin = is_admin_param == 'true'
-            if want_admin:
-                queryset = queryset.filter(
-                    kleanfoam_profile__is_admin=True
-                ) | queryset.filter(is_staff=True)
-            else:
-                queryset = queryset.filter(is_staff=False).exclude(
-                    kleanfoam_profile__is_admin=True
-                )
+
+        admin_q = (
+            Q(is_superuser=True)
+            | Q(is_staff=True)
+            | Q(groups__name=ADMIN_GROUP_NAME)
+            | Q(kleanfoam_profile__role=CustomerProfile.ROLE_ADMIN)
+            | Q(kleanfoam_profile__is_admin=True)
+        )
+        if want_admin is True:
+            queryset = queryset.filter(admin_q)
+        elif want_admin is False:
+            queryset = queryset.exclude(admin_q)
 
         is_active_param = self.request.query_params.get('is_active')
         if is_active_param in ('true', 'false'):
             queryset = queryset.filter(is_active=(is_active_param == 'true'))
 
         return queryset.distinct()
+
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if instance.pk == request.user.pk:
+            requested_role = request.data.get('role')
+            requested_admin = request.data.get('is_admin')
+            requested_active = request.data.get('is_active')
+            if (
+                requested_role == CustomerProfile.ROLE_CUSTOMER
+                or requested_admin is False
+                or requested_active is False
+            ):
+                return Response(
+                    {
+                        'detail': (
+                            'You cannot remove your own administrator '
+                            'access or deactivate your own account.'
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        return super().update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -183,6 +219,6 @@ if settings.HAS_JWT:
     from .serializers import KleanfoamTokenObtainPairSerializer
 
     class KleanfoamTokenObtainPairView(TokenObtainPairView):
-        """JWT login endpoint returning tokens and current user details."""
+        """JWT login endpoint returning tokens, role claims, and user details."""
 
         serializer_class = KleanfoamTokenObtainPairSerializer

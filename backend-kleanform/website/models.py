@@ -1,4 +1,8 @@
+from django.contrib.auth.models import User
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+
+from services.models import Service
 
 
 class BusinessSettings(models.Model):
@@ -10,9 +14,13 @@ class BusinessSettings(models.Model):
     )
     descriptor = models.CharField(
         max_length=180,
-        default='Cleaning · Laundry · Auto Care',
+        default='Laundry · Residential & Office Cleaning · Car Wash & Detailing',
     )
-    tagline = models.CharField(max_length=180, blank=True)
+    tagline = models.CharField(
+        max_length=180,
+        blank=True,
+        default='A Higher Standard of Care',
+    )
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
     whatsapp_number = models.CharField(max_length=40, blank=True)
@@ -53,6 +61,45 @@ class Testimonial(models.Model):
 
     def __str__(self):
         return self.customer_name
+
+
+class Review(models.Model):
+    """Client review rated out of 5 with admin visibility toggle."""
+
+    customer = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='kleanfoam_reviews',
+    )
+    customer_name = models.CharField(max_length=120)
+    service = models.ForeignKey(
+        Service,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviews',
+    )
+    service_name = models.CharField(max_length=120, blank=True)
+    rating = models.PositiveSmallIntegerField(
+        default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+    )
+    comment = models.TextField()
+    show_to_customers = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ('-created_at',)
+
+    def save(self, *args, **kwargs):
+        if self.service and not self.service_name:
+            self.service_name = self.service.name
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'{self.customer_name} ({self.rating}/5)'
 
 
 class ContactMessage(models.Model):

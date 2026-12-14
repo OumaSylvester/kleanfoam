@@ -1,33 +1,56 @@
-import json
-
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.core.mail import send_mail
-from django.utils.text import slugify
 from rest_framework import serializers
 
+from services.models import Service
 from .models import (
     Booking,
     BookingStatusHistory,
+    PaymentTransaction,
     QuoteRequest,
-    Service,
 )
 
 
-def _generate_unique_slug(model_cls, base_text, instance=None):
-    """Generate a unique slug for a model from base_text."""
-    base_slug = slugify(base_text) or 'item'
-    candidate = base_slug
-    counter = 2
-    queryset = model_cls.objects.all()
-    if instance is not None:
-        queryset = queryset.exclude(pk=instance.pk)
-    while queryset.filter(slug=candidate).exists():
-        candidate = f'{base_slug}-{counter}'
-        counter += 1
-    return candidate
+class PaymentTransactionSerializer(serializers.ModelSerializer):
+    """Serializer for M-Pesa and Paystack payment transactions."""
 
+    provider_label = serializers.CharField(
+        source='get_provider_display',
+        read_only=True,
+    )
+    status_label = serializers.CharField(
+        source='get_status_display',
+        read_only=True,
+    )
+    booking_invoice = serializers.CharField(
+        source='booking.invoice_number',
+        read_only=True,
+    )
 
-
+    class Meta:
+        model = PaymentTransaction
+        fields = (
+            'id',
+            'reference',
+            'booking',
+            'booking_invoice',
+            'quote',
+            'provider',
+            'provider_label',
+            'amount',
+            'currency',
+            'phone_number',
+            'email',
+            'status',
+            'status_label',
+            'checkout_request_id',
+            'provider_reference',
+            'result_description',
+            'created_at',
+            'updated_at',
+        )
+        read_only_fields = fields
 
 
 class BookingHistorySerializer(serializers.ModelSerializer):
@@ -41,7 +64,14 @@ class BookingHistorySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = BookingStatusHistory
-        fields = ('id', 'status', 'status_label', 'note', 'changed_by_name', 'created_at')
+        fields = (
+            'id',
+            'status',
+            'status_label',
+            'note',
+            'changed_by_name',
+            'created_at',
+        )
 
     def get_changed_by_name(self, obj):
         if not obj.changed_by:
@@ -70,6 +100,10 @@ class BookingSerializer(serializers.ModelSerializer):
         source='get_payment_status_display',
         read_only=True,
     )
+    source_label = serializers.CharField(
+        source='get_source_display',
+        read_only=True,
+    )
     history = BookingHistorySerializer(many=True, read_only=True)
 
     class Meta:
@@ -77,6 +111,7 @@ class BookingSerializer(serializers.ModelSerializer):
         fields = (
             'id',
             'reference',
+            'invoice_number',
             'customer_name',
             'email',
             'phone',
@@ -92,6 +127,9 @@ class BookingSerializer(serializers.ModelSerializer):
             'status_label',
             'payment_status',
             'payment_status_label',
+            'amount',
+            'source',
+            'source_label',
             'history',
             'created_at',
             'updated_at',
@@ -99,9 +137,12 @@ class BookingSerializer(serializers.ModelSerializer):
         read_only_fields = (
             'id',
             'reference',
+            'invoice_number',
             'service',
             'status',
             'payment_status',
+            'amount',
+            'source',
             'created_at',
             'updated_at',
         )
@@ -110,7 +151,12 @@ class BookingSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if request and request.user.is_authenticated:
             validated_data['customer'] = request.user
+            validated_data['created_by'] = request.user
         validated_data['email'] = validated_data['email'].strip().lower()
+
+        service = validated_data['service']
+        if service.price_mode == 'starting' and service.starting_price is not None:
+            validated_data['amount'] = service.starting_price
 
         booking = super().create(validated_data)
         BookingStatusHistory.objects.create(
@@ -125,7 +171,7 @@ class BookingSerializer(serializers.ModelSerializer):
             recipients.append(admin_email)
         try:
             send_mail(
-                f'Kleanfoam booking received — {booking.reference}',
+                f'Kleanfoam booking received — {booking.invoice_number}',
                 (
                     f'Thank you {booking.customer_name}. Your booking request '
                     f'for {booking.service.name} has been received and is '
@@ -141,13 +187,16 @@ class BookingSerializer(serializers.ModelSerializer):
 
 
 class AdminBookingSerializer(serializers.ModelSerializer):
-    """Admin serializer allowing full management of booking records."""
+    """Admin serializer allowing creating on behalf of customers and full CRUD."""
 
     service_slug = serializers.SlugRelatedField(
         source='service',
         slug_field='slug',
         queryset=Service.objects.all(),
-        write_only=True,
+        required=False,
+    )
+    service = serializers.PrimaryKeyRelatedField(
+        queryset=Service.objects.all(),
         required=False,
     )
     service_name = serializers.CharField(
@@ -162,6 +211,10 @@ class AdminBookingSerializer(serializers.ModelSerializer):
         source='get_payment_status_display',
         read_only=True,
     )
+    source_label = serializers.CharField(
+        source='get_source_display',
+        read_only=True,
+    )
     history = BookingHistorySerializer(many=True, read_only=True)
 
     class Meta:
@@ -169,6 +222,7 @@ class AdminBookingSerializer(serializers.ModelSerializer):
         fields = (
             'id',
             'reference',
+            'invoice_number',
             'customer',
             'customer_name',
             'email',
@@ -185,12 +239,57 @@ class AdminBookingSerializer(serializers.ModelSerializer):
             'status_label',
             'payment_status',
             'payment_status_label',
+            'amount',
+            'source',
+            'source_label',
             'staff_notes',
             'history',
             'created_at',
             'updated_at',
         )
-        read_only_fields = ('id', 'reference', 'created_at', 'updated_at')
+        read_only_fields = ('id', 'reference', 'invoice_number', 'created_at', 'updated_at')
+
+    def validate_amount(self, value):
+        if value == '':
+            return None
+        return value
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get('service'):
+            raise serializers.ValidationError(
+                {'service': 'Please select a service for this booking.'}
+            )
+        return attrs
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        email = validated_data['email'].strip().lower()
+        validated_data['email'] = email
+
+        if not validated_data.get('customer'):
+            matched_user = User.objects.filter(email__iexact=email).first()
+            if matched_user:
+                validated_data['customer'] = matched_user
+
+        if request and request.user.is_authenticated:
+            validated_data['created_by'] = request.user
+
+        service = validated_data['service']
+        if (
+            validated_data.get('amount') is None
+            and service.price_mode == 'starting'
+            and service.starting_price is not None
+        ):
+            validated_data['amount'] = service.starting_price
+
+        booking = super().create(validated_data)
+        BookingStatusHistory.objects.create(
+            booking=booking,
+            status=booking.status,
+            note=f'Created by administrator ({booking.get_source_display()})',
+            changed_by=request.user if request and request.user.is_authenticated else None,
+        )
+        return booking
 
 
 class QuoteRequestSerializer(serializers.ModelSerializer):

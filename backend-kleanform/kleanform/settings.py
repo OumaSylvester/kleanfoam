@@ -198,3 +198,22 @@ DEFAULT_FROM_EMAIL = os.getenv(
     'Kleanfoam Group <noreply@example.com>',
 )
 ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', '')
+
+# M-Pesa Daraja settings
+MPESA_ENV = os.getenv('MPESA_ENV', 'sandbox')
+MPESA_CONSUMER_KEY = os.getenv('MPESA_CONSUMER_KEY', '')
+MPESA_CONSUMER_SECRET = os.getenv('MPESA_CONSUMER_SECRET', '')
+MPESA_SHORTCODE = os.getenv('MPESA_SHORTCODE', '174379')
+MPESA_PASSKEY = os.getenv('MPESA_PASSKEY', '')
+MPESA_CALLBACK_URL = os.getenv(
+    'MPESA_CALLBACK_URL',
+    f"{FRONTEND_URL.rstrip('/')}/api/v1/payments/mpesa/callback/",
+)
+
+# Paystack Card Payment settings
+PAYSTACK_PUBLIC_KEY = os.getenv('PAYSTACK_PUBLIC_KEY', '')
+PAYSTACK_SECRET_KEY = os.getenv('PAYSTACK_SECRET_KEY', '')
+PAYSTACK_CALLBACK_URL = os.getenv(
+    'PAYSTACK_CALLBACK_URL',
+    f"{FRONTEND_URL.rstrip('/')}/account/dashboard",
+)

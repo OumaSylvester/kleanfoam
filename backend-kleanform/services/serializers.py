@@ -1,12 +1,24 @@
-
-from . models import Service, ServiceCategory
-from . serializers import _generate_unique_slug
-from rest_framework import serializers
-from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
-from rest_framework.exceptions import ValidationError
-from django.utils.translation import gettext_lazy as _
 import json
+
 from django.utils.text import slugify
+from rest_framework import serializers
+
+from .models import Service, ServiceCategory
+
+
+def _generate_unique_slug(model_cls, base_text, instance=None):
+    """Generate a unique slug for a model from base_text."""
+    base_slug = slugify(base_text) or 'item'
+    candidate = base_slug
+    counter = 2
+    queryset = model_cls.objects.all()
+    if instance is not None:
+        queryset = queryset.exclude(pk=instance.pk)
+    while queryset.filter(slug=candidate).exists():
+        candidate = f'{base_slug}-{counter}'
+        counter += 1
+    return candidate
+
 
 class ServiceCategorySerializer(serializers.ModelSerializer):
     """Serializer for service categories with automatic slug generation."""
@@ -37,6 +49,10 @@ class ServiceSerializer(serializers.ModelSerializer):
         source='category.name',
         read_only=True,
     )
+    category_slug = serializers.CharField(
+        source='category.slug',
+        read_only=True,
+    )
     slug = serializers.SlugField(required=False, allow_blank=True)
     benefits = serializers.JSONField(required=False, default=list)
 
@@ -56,7 +72,11 @@ class ServiceSerializer(serializers.ModelSerializer):
             try:
                 parsed = json.loads(value)
                 if isinstance(parsed, list):
-                    return [str(item).strip() for item in parsed if str(item).strip()]
+                    return [
+                        str(item).strip()
+                        for item in parsed
+                        if str(item).strip()
+                    ]
             except (ValueError, TypeError):
                 return [
                     line.strip()

@@ -12,7 +12,9 @@ import { AppContext } from './useApp'
 
 const DEFAULT_SETTINGS = {
   company_name: 'Kleanfoam Group',
-  descriptor: 'Cleaning · Laundry · Auto Care',
+  descriptor:
+    'Laundry · Residential & Office Cleaning · Car Wash & Detailing',
+  tagline: 'A Higher Standard of Care',
 }
 
 export function AppProvider({ children }) {
@@ -20,7 +22,9 @@ export function AppProvider({ children }) {
   const [categories, setCategories] = useState([])
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
   const [posts, setPosts] = useState([])
+  const [blogCategories, setBlogCategories] = useState([])
   const [areas, setAreas] = useState([])
+  const [reviews, setReviews] = useState([])
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(() => !getAccessToken())
   const [notice, setNotice] = useState('')
@@ -50,6 +54,28 @@ export function AppProvider({ children }) {
     }
   }, [])
 
+  const refreshBlog = useCallback(async () => {
+    const [postRes, catRes] = await Promise.allSettled([
+      apiRequest(`${URLS.blogPosts}?page_size=100`),
+      apiRequest(`${URLS.blogCategories}?page_size=100`),
+    ])
+    if (postRes.status === 'fulfilled') {
+      setPosts(postRes.value.results || postRes.value)
+    }
+    if (catRes.status === 'fulfilled') {
+      setBlogCategories(catRes.value.results || catRes.value)
+    }
+  }, [])
+
+  const refreshReviews = useCallback(async () => {
+    try {
+      const data = await apiRequest(`${URLS.reviews}?page_size=100`)
+      setReviews(data.results || data)
+    } catch {
+      // Public reviews failure should not block page load
+    }
+  }, [])
+
   const refreshUser = useCallback(async () => {
     if (!getAccessToken()) {
       setUser(null)
@@ -70,18 +96,44 @@ export function AppProvider({ children }) {
   }, [])
 
   useEffect(() => {
-    refreshCatalog()
-    apiRequest(URLS.settings).then(setSettings).catch(() => {})
-    apiRequest(URLS.blogPosts)
-      .then((data) => setPosts(data.results || data))
-      .catch(() => {})
-    apiRequest(URLS.serviceAreas)
-      .then((data) => setAreas(data.results || data))
-      .catch(() => {})
+    let active = true
+    Promise.allSettled([
+      apiRequest(`${URLS.services}?page_size=100`),
+      apiRequest(`${URLS.categories}?page_size=100`),
+      apiRequest(`${URLS.blogPosts}?page_size=100`),
+      apiRequest(`${URLS.blogCategories}?page_size=100`),
+      apiRequest(`${URLS.reviews}?page_size=100`),
+      apiRequest(URLS.settings),
+      apiRequest(URLS.serviceAreas),
+    ]).then(([svcRes, catRes, postRes, bCatRes, revRes, setRes, areaRes]) => {
+      if (!active) return
+      if (svcRes.status === 'fulfilled') setServices(svcRes.value.results || svcRes.value)
+      if (catRes.status === 'fulfilled') setCategories(catRes.value.results || catRes.value)
+      if (postRes.status === 'fulfilled') setPosts(postRes.value.results || postRes.value)
+      if (bCatRes.status === 'fulfilled') setBlogCategories(bCatRes.value.results || bCatRes.value)
+      if (revRes.status === 'fulfilled') setReviews(revRes.value.results || revRes.value)
+      if (setRes.status === 'fulfilled') setSettings(setRes.value)
+      if (areaRes.status === 'fulfilled') setAreas(areaRes.value.results || areaRes.value)
+    })
+
     if (getAccessToken()) {
-      refreshUser()
+      apiRequest(URLS.me)
+        .then((me) => {
+          if (active) setUser(me)
+        })
+        .catch(() => {
+          clearTokens()
+          if (active) setUser(null)
+        })
+        .finally(() => {
+          if (active) setAuthReady(true)
+        })
     }
-  }, [refreshCatalog, refreshUser])
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const login = useCallback(
     async ({ email, password }) => {
@@ -92,14 +144,15 @@ export function AppProvider({ children }) {
       setTokens(tokens.access, tokens.refresh)
       const me = tokens.user || (await apiRequest(URLS.me))
       setUser(me)
-      await refreshCatalog()
+      setAuthReady(true)
+      await Promise.all([refreshCatalog(), refreshBlog(), refreshReviews()])
       return me
     },
-    [refreshCatalog]
+    [refreshBlog, refreshCatalog, refreshReviews]
   )
 
   const register = useCallback(
-    async ({ full_name, email, phone, password }) => {
+    async ({ full_name, email, phone, address, password }) => {
       await apiRequest(URLS.register, {
         method: 'POST',
         body: JSON.stringify({
@@ -107,6 +160,7 @@ export function AppProvider({ children }) {
           email,
           username: email,
           phone,
+          address: address || '',
           password,
         }),
       })
@@ -119,7 +173,9 @@ export function AppProvider({ children }) {
     clearTokens()
     setUser(null)
     refreshCatalog()
-  }, [refreshCatalog])
+    refreshBlog()
+    refreshReviews()
+  }, [refreshBlog, refreshCatalog, refreshReviews])
 
   const whatsapp = useMemo(
     () => buildWhatsAppUrl(settings.whatsapp_number),
@@ -147,7 +203,9 @@ export function AppProvider({ children }) {
       groupedServices,
       settings,
       posts,
+      blogCategories,
       areas,
+      reviews,
       user,
       authReady,
       whatsapp,
@@ -156,6 +214,8 @@ export function AppProvider({ children }) {
       flash,
       clearAlerts,
       refreshCatalog,
+      refreshBlog,
+      refreshReviews,
       refreshUser,
       setUser,
       login,
@@ -168,7 +228,9 @@ export function AppProvider({ children }) {
       groupedServices,
       settings,
       posts,
+      blogCategories,
       areas,
+      reviews,
       user,
       authReady,
       whatsapp,
@@ -177,6 +239,8 @@ export function AppProvider({ children }) {
       flash,
       clearAlerts,
       refreshCatalog,
+      refreshBlog,
+      refreshReviews,
       refreshUser,
       login,
       register,

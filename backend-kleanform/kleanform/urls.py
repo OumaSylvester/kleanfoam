@@ -14,6 +14,7 @@ urlpatterns = [
     path('sitemap.xml', sitemap_view, name='sitemap'),
     path('api/v1/auth/', include('auth.urls')),
     path('api/v1/blog/', include('blog.urls')),
+    path('api/v1/', include('services.urls')),
     path('api/v1/', include('booking.urls')),
     path('api/v1/', include('website.urls')),
 ]
